@@ -3,11 +3,11 @@
 
 <p align="center"><a href="https://schecken.github.io/Wirehound/">Rendered overview</a> · <a href="https://schecken.github.io/Wirehound/security.html">Security assessment</a></p>
 
-[![A pixel hound watches a moonlit valley. A glowing line connects the homes below.](docs/showcase/night.png)](docs/index.html)
+[![A pixel hound watches a moonlit valley. A glowing line connects the homes below.](docs/showcase/night.png)](https://schecken.github.io/Wirehound/index.html)
 
 <p align="center">See which devices are online, where they connect and how much data they use.<br>Wirehound runs on your own hardware and works without a cloud account.</p>
 
-<p align="center"><a href="docs/index.html"><strong>Take the interactive tour</strong></a> &nbsp; · &nbsp; <a href="#install-wirehound">Get started</a> &nbsp; · &nbsp; <a href="#explore-a-live-network">Explore the dashboard</a></p>
+<p align="center"><a href="https://schecken.github.io/Wirehound/index.html"><strong>Take the interactive tour</strong></a> &nbsp; · &nbsp; <a href="#install-wirehound">Get started</a> &nbsp; · &nbsp; <a href="#explore-a-live-network">Explore the dashboard</a></p>
 <p align="center"><small>Save the tour as an HTML file and open it in your browser. Every example works offline.</small></p>
 
 ## What kept the house up last night?
@@ -131,7 +131,7 @@ Select **Choose default space** and draw a box where new devices should appear. 
 
 ### See the rhythm of a connection
 
-In the [interactive tour](docs/index.html), switch from **TV** to **Laptop**. The film downloads in bursts as the player fills its buffer. The backup sends a steady stream in the other direction.
+In the [interactive tour](https://schecken.github.io/Wirehound/index.html), switch from **TV** to **Laptop**. The film downloads in bursts as the player fills its buffer. The backup sends a steady stream in the other direction.
 
 On your own network, open **Flows** and select a bar to see the transfers behind it. The pattern gives you a clue. Check the destination to see whether it fits.
 

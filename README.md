@@ -164,6 +164,8 @@ On supported Heavy and router installations, **Settings → Plugin manager** sho
 
 ## Install Wirehound
 
+[Download Wirehound 1.0.0](https://github.com/Schecken/Wirehound/releases/tag/v1.0.0) and follow the verification steps in the release notes. Use the standalone archive for your computer or the matching installer for your router.
+
 **Standalone.** Unpack the binary for your platform or build it with Go 1.27.5 or newer. To try the included sample from a checkout, run the commands below.
 
 ```sh
@@ -181,7 +183,7 @@ Open the address printed in the terminal on the same computer and enter the one-
 
 **GL.iNet and OpenWrt.** Follow the [Slate 7 guide](packaging/openwrt/glinet/README.md) for the private package and first installation over SSH. Use **Applications → Wirehound** to manage the service and choose **Password · HTTPS**. [Standard OpenWrt](packaging/openwrt/README.md) has optional LuCI controls.
 
-**Slate 7 · revision 25.** Start small. The dashboard includes local alerts and website naming. In **Settings → Plugin manager**, add Applications or Athar offline. Import the matching ARM64 package for sampled nDPI identification or optional Suricata alerts. All four start disabled. Suricata uses the most resources. For a lighter start, [choose 13 checks for unusual DNS, web and encrypted connection messages](packaging/openwrt/README.md#small-passive-ruleset). These checks flag suspicious patterns without blocking connections. They cannot detect every threat.
+**Slate 7.** Start small. The dashboard includes local alerts and website naming. In **Settings → Plugin manager**, add Applications or Athar offline. Import the matching ARM64 package for sampled nDPI identification or optional Suricata alerts. All four start disabled. Suricata uses the most resources. For a lighter start, [choose 13 checks for unusual DNS, web and encrypted connection messages](packaging/openwrt/README.md#small-passive-ruleset). These checks flag suspicious patterns without blocking connections. They cannot detect every threat.
 
 Under **Applications → Wirehound → Options**, choose a private USB drive for persistent history or set a private alert destination. With RAM storage, restarting the router clears history, plugin installations and their settings. The Wirehound service itself can still start at boot. Notifications require a second opt-in in Wirehound and stop at restart. [Setup, safeguards and limits](packaging/openwrt/glinet/README.md#optional-features-on-slate-7).
 

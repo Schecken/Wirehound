@@ -3,7 +3,7 @@
   "info": {
     "title": "Wirehound local API",
     "description":"Shared LAN modes allow dashboard configuration on the live collector without a user session. Configuration writes still require the matching Origin and action-specific CSRF token or custom headers. Service permissions and plugin availability still apply.",
-    "version": "1.0.0-rc.12"
+    "version": "1.0.0"
   },
   "servers": [
     {

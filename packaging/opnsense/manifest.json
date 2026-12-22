@@ -1,6 +1,6 @@
 {
  "name": "os-wirehound",
- "version": "1.0.0.r12_59",
+ "version": "1.0.0",
  "origin": "net-mgmt/os-wirehound",
  "maintainer": "local@localhost",
  "www": "https://localhost/",

@@ -239,7 +239,7 @@ const hostTools=document.getElementById('host-tools');
 if(hostTools){
  const last=document.getElementById('updates')||document.getElementById('settings');
  last.append(hostTools.closest('section'));
- const version=document.createElement('p');version.className='note version';version.textContent='Wirehound · 1.0.0-rc.12';last.append(version);
+ const version=document.createElement('p');version.className='note version';version.textContent='Wirehound · 1.0.0';last.append(version);
  const athar=document.getElementById('module-athar');
  const shortcut=document.createElement('a');
  shortcut.href=athar?'#module-athar':'#plugin-requirements';

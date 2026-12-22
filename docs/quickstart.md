@@ -1,4 +1,4 @@
-# Wirehound 1.0.0-rc.12
+# Wirehound 1.0.0
 
 Use the executable for your own operating system and CPU. Linux amd64 has native test evidence. FreeBSD amd64 runs in the isolated OPNsense test guest. Linux arm64 and macOS arm64 are cross-builds. The macOS build is unsigned. An appliance needs its own validation.
 

@@ -16,7 +16,7 @@ TARGETS = {"arm_cortex-a7": "arm", "arm_cortex-a7_neon-vfpv4": "arm",
            "aarch64_cortex-a53": "arm64", "aarch64_generic": "arm64",
            "aarch64_cortex-a53_neon-vfpv4": "arm64",
            "aarch64_cortex-a72": "arm64", "x86_64": "amd64"}
-VERSION = "1.0.0~rc12-29"
+VERSION = "1.0.0-1"
 
 
 def archive(files):

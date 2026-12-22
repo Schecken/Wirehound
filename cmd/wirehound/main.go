@@ -49,7 +49,7 @@ func run(ctx context.Context, args []string) error {
 	case "check-rules":
 		return checkRules(ctx, args)
 	case "version":
-		fmt.Println("Wirehound 1.0.0-rc.12")
+		fmt.Println("Wirehound 1.0.0")
 		return nil
 	case "backup", "restore", "resume-delivery", "ring", "record", "pin", "unpin", "doctor", "serve", "config", "import", "open", "receive", "monitor", "eve", "evidence", "compact", "rules", "dispatch", "retry", "action":
 	default:
@@ -64,7 +64,7 @@ func run(ctx context.Context, args []string) error {
 	var o config.Options
 	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	flags.Usage = func() {
-		fmt.Fprintln(flags.Output(), "Wirehound 1.0.0-rc.12 · offline traffic accounting")
+		fmt.Fprintln(flags.Output(), "Wirehound 1.0.0 · offline traffic accounting")
 		fmt.Fprintln(flags.Output(), "Usage: wirehound [serve|doctor|config check|open|import|receive|monitor|check-rules|evidence|eve|compact|rules|action|dispatch|retry|record|ring|pin|unpin|backup|restore|resume-delivery|setup|keygen|sign|sign-directory|verify|version] [options]")
 		fmt.Fprintln(flags.Output(), "Import: wirehound import --dataset ID --local-cidr CIDR file.ndjson")
 		flags.PrintDefaults()

@@ -1,4 +1,4 @@
-Wirehound 1.0.0-rc.12  |  Third-party notices for standalone builds
+Wirehound 1.0.0  |  Third-party notices for standalone builds
 
 This file collects top-level licence files from the linked modules. Each notice applies to the listed dependencies.
 

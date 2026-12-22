@@ -1,7 +1,7 @@
 <h1 align="center"><img src="web/hound.svg" width="44" alt=""> Wirehound</h1>
 <p align="center"><strong>Your network, illuminated.</strong></p>
 
-[Rendered overview](https://schecken.github.io/Wirehound/) · [Security assessment](https://schecken.github.io/Wirehound/security.html)
+<p align="center"><a href="https://schecken.github.io/Wirehound/">Rendered overview</a> · <a href="https://schecken.github.io/Wirehound/security.html">Security assessment</a></p>
 
 [![A pixel hound watches a moonlit valley. A glowing line connects the homes below.](docs/showcase/night.png)](docs/index.html)
 

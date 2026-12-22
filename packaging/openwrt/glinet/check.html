@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Wirehound · Check installer</title>
+<style>
+*{box-sizing:border-box}body{background:#0d1927;color:#d9ebfa;font:16px/1.55 system-ui;margin:0;padding:6vh 16px}
+main{max-width:580px;margin:auto;background:#132536;border:1px solid #34516a;border-radius:16px;padding:clamp(16px,4vw,32px)}
+header{display:flex;align-items:center;gap:14px;color:#64e6c6;font:600 19px monospace}
+img{image-rendering:pixelated}h1{font-size:26px;margin-bottom:0}p{color:#b9cddd}
+code{overflow-wrap:anywhere;font-size:14px}button{display:block;width:100%;padding:14px;border:0;background:#64e6c6;color:#102536;font:600 16px system-ui;border-radius:8px;cursor:pointer;margin-top:20px}
+button:disabled{opacity:.5}output{display:block;margin-top:16px;color:#ffd295}output.ok{color:#64e6c6}
+</style></head>
+<body><main>
+<header><img alt="" width="44" height="44" src="data:image/svg+xml;base64,@ICON@">Wirehound</header>
+<h1>Check your installer</h1>
+<p>Compare the key ID below with your trusted copy before choosing the IPK. This page checks files locally. It never uploads or installs anything.</p>
+<code>Key · @ID@</code><br><code id="name"></code>
+<input id="file" type="file" accept=".ipk" hidden>
+<button id="browse" disabled>Choose installer</button>
+<output id="message" role="status">Checking signed package list…</output>
+<script>
+'use strict';
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const message=document.getElementById('message'),file=document.getElementById('file'),browse=document.getElementById('browse');
+async function init(){
+  const key=await crypto.subtle.importKey('raw',bytes('@PUB@').slice(10),'Ed25519',false,['verify']);
+  const index=bytes('@INDEX@');
+  if(!await crypto.subtle.verify('Ed25519',key,bytes('@SIG@').slice(10),index))throw Error();
+  const manifest=new TextDecoder().decode(index);
+  const field=name=>manifest.split('\n').find(line=>line.startsWith(name+': ')).slice(name.length+2);
+  document.getElementById('name').textContent=field('Filename');
+  message.textContent='Package list verified. Select the .ipk for the first installation.';
+  browse.disabled=false;
+  browse.onclick=()=>file.click();
+  file.onchange=async()=>{
+    const f=file.files[0];if(!f)return;
+    browse.disabled=true;message.className='';message.textContent='Checking installer…';
+    try{
+      if(f.size!==Number(field('Size'))||f.size>16777216)throw Error();
+      const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer()));
+      if(Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('')!==field('SHA256sum'))throw Error();
+      message.className='ok';
+      message.textContent='Installer matches the signed list. Confirm the architecture and local IPK support in Applications → Plug-ins. Never use Firmware Upgrade for an IPK.';
+    }catch{message.textContent='Could not verify this installer. Do not install it.';}
+    file.value='';browse.disabled=false;
+  };
+}
+init().catch(()=>{message.textContent='Signature verification unavailable or failed. Use a trusted copy in a browser with Ed25519 support.';});
+</script></main></body></html>

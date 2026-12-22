@@ -1,0 +1,12 @@
+# Synthetic offline compatibility cases. No live probes.
+alert http any any -> any any (msg:"Fixture host and path"; flow:established,to_server; http.host; content:"fixture.test"; http.uri.raw; content:"/hello"; startswith; sid:9900021; rev:1;)
+alert http any any -> any any (msg:"Fixture method and agent"; flow:established,to_server; http.method; content:"GET"; http.user_agent; content:"DemoBrowser"; sid:9900022; rev:1;)
+alert dns any any -> any any (msg:"Fixture DNS question"; dns.query; content:"fixture.test"; endswith; sid:9900023; rev:1;)
+alert udp any any -> any 53 (msg:"Fixture multiple"; content:"fixture"; content:"test"; sid:9900024; rev:1;)
+alert http any any -> any any (msg:"Fixture negative"; http.host; content:"absent.test"; sid:9900025; rev:1;)
+alert http any any -> any any (msg:"Fixture status and server"; flow:established,to_client; http.stat_code; content:"200"; http.server; content:"Sample"; sid:9900026; rev:1;)
+alert http any any -> any any (msg:"Fixture response type"; flow:established,to_client; http.content_type; content:"text/plain"; sid:9900027; rev:1;)
+alert http any any -> any any (msg:"Fixture request regex"; flow:established,to_server; http.uri.raw; pcre:"/^\x2fhello/i"; sid:9900028; rev:1;)
+alert http any any -> any any (msg:"Fixture preferences"; flow:established,to_server; http.accept; content:"text/plain"; http.accept_enc; content:"identity"; http.accept_lang; content:"en-AU"; sid:9900029; rev:1;)
+alert http any any -> any any (msg:"Fixture request details"; flow:established,to_server; http.protocol; content:"HTTP/1.1"; http.referer; content:"fixture.test"; http.connection; content:"keep-alive"; sid:9900030; rev:1;)
+alert http any any -> any any (msg:"Fixture response metadata"; flow:established,to_client; http.location; content:"/two"; http.content_len; content:"2"; sid:9900031; rev:1;)

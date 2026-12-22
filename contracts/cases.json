@@ -1,0 +1,52 @@
+[
+  {
+    "id": "A01",
+    "setup": "Replay rows 1\u20136 from offset zero with the same receipts",
+    "expect": "5500 total and five receipts"
+  },
+  {
+    "id": "A02",
+    "setup": "Restart after row 2 and resume from row 3",
+    "expect": "5500 total and four contributions"
+  },
+  {
+    "id": "A03",
+    "setup": "Raise an error after writing a receipt for row 5 but before its contribution",
+    "expect": "Roll back that batch. Retry reaches 5500"
+  },
+  {
+    "id": "A04",
+    "setup": "Process only row 1, then same ID with 601 bytes",
+    "expect": "Conflict reported. Preserve 600"
+  },
+  {
+    "id": "A05",
+    "setup": "Set zero_origin false for both first samples and their duplicate and final cumulative record",
+    "expect": "900 upload and 4000 download. Flag missing baseline"
+  },
+  {
+    "id": "A06",
+    "setup": "Set first bytes to 18446744073709551616",
+    "expect": "Reject uint64 overflow before commit"
+  },
+  {
+    "id": "A07",
+    "setup": "Query original dataset for [00:00:02Z,00:00:05Z) on fixture date",
+    "expect": "900 upload, zero download"
+  },
+  {
+    "id": "A08",
+    "setup": "Replace peer with 192.168.1.21 on every row",
+    "expect": "5500 internal bytes, zero Internet bytes"
+  },
+  {
+    "id": "A09",
+    "setup": "Change first source to 2001:db8::1 but leave IPv4 destination",
+    "expect": "Reject mixed families"
+  },
+  {
+    "id": "A10",
+    "setup": "Clone all events into a second dataset with the same LAN",
+    "expect": "Independent totals of 5500 each"
+  }
+]

@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wirehound · Traffic</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="/hound.svg">
+{{if not .Login}}<script defer src="/household.js"></script>
+<script defer src="/countries.js"></script>
+<script defer src="/marks.js"></script>
+<script defer src="/applications.js"></script>
+<script defer src="/time.js"></script>
+<script defer src="/profile.js"></script>
+<script defer src="/local.js"></script>
+<script defer src="/app.js"></script>
+<script defer src="/pulse.js"></script>{{end}}</head>
+<body>
+<header><div class="wrap nav">
+<div class="brand"><img src="/hound.svg" width="38" height="34" alt="">Wirehound</div>
+<div class="tools"><span class="mode">{{if .MonitorInterface}}Monitor · {{.MonitorInterface}}{{else if .Receiver}}Receiver{{else}}Offline{{end}}</span>
+{{if .Receiver}}<div id="live" data-refresh="{{.Refresh}}" data-dataset="{{.Dataset}}">
+<span>{{if eq .Dataset "synthetic-preview"}}Synthetic preview · {{end}}{{if not .Result}}{{if .MonitorInterface}}Waiting for IP traffic{{else}}Waiting for NetFlow v9{{end}}{{else if .Rolling}}{{else if .To}}Fixed interval{{else}}Open interval{{end}}</span>
+{{if .Refresh}}<span id="freshness">Checking every {{.Refresh}}s</span><button id="pause-live" aria-pressed="false">Pause</button><button type="button" id="refresh-now" title="Refresh now" aria-label="Refresh now"><svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M6 1h6v2h2v2h1V2h2v7h-7V7h4V6h-2V4H6v2H4v6h2v2h6v-2h2v-1h2v3h-2v2H5v-2H3v-2H1V6h2V3h3z"/></svg></button>
+<label class="cadence"><select id="cadence" aria-label="Refresh rate"><option value="2">2s</option><option value="5">5s</option><option value="10">10s</option><option value="30">30s</option><option value="60">60s</option></select></label>
+<button id="pace" aria-label="Choose refresh rate" aria-haspopup="dialog"></button>
+<dialog id="pace-menu" aria-labelledby="pace-title"><h3 id="pace-title">Refresh rate</h3><p>Slower updates reduce work on the gateway. Investigate updates once a minute.</p><div></div><form method="dialog"><button>Close</button></form></dialog>{{end}}</div>{{end}}
+</div></div></header>
+<main class="wrap">
+{{if .Login}}
+<section class="login">
+<img src="/hound.svg" alt="" width="70">
+<h1>Open Wirehound</h1>
+{{if .Password}}<p>Enter the dashboard password set in GL.iNet.</p>
+<form method="post" action="/session"><label>Password<input type="password" name="code" required maxlength="128" autocomplete="current-password" autofocus></label>
+{{if .Rejected}}<p class="warn" role="alert">Incorrect password. Try again.</p>{{end}}
+{{else if .Persistent}}<p>Sign in to Wirehound.</p>
+<form method="post" action="/session"><label>Access code<input type="password" name="code" required maxlength="32" autocomplete="current-password" autofocus spellcheck="false"></label>
+{{if .Rejected}}<p class="warn" role="alert">Sign-in failed. Check your access code and try again.</p>{{end}}
+{{else}}<p>Enter the one-time code printed in your terminal to view local traffic.</p>
+<form method="post" action="/session"><label>One-time code<input name="code" required maxlength="32" autocomplete="off" autofocus spellcheck="false"></label>
+{{if .Rejected}}<p class="warn" role="alert">Code invalid or already used. Restart the server for a new code.</p>{{end}}
+{{end}}<button>Sign in</button></form></section>
+{{else if .Error}}
+<section class="login"><h1>Overview unavailable</h1><p role="alert">{{.Error}}</p><a href="/">Return to overview</a></section>
+{{else if and .Receiver (not .Result)}}<section class="login"><h1>Waiting for flows</h1><p>Keep this page open. {{if .MonitorInterface}}Waiting for IP traffic on {{.MonitorInterface}}.{{else}}Traffic appears after a matching exporter sends a template and data. Check the receiver terminal for source ID mismatches.{{end}}</p></section>
+{{else if not .Result}}
+<section class="login"><h1>No history yet</h1><p>Import a local flow file to see measured traffic. Stop the server before running the import command.</p><code>wirehound import --dataset demo --local-cidr 192.168.1.0/24 contracts/flow.ndjson</code></section>
+{{else}}
+<nav class="jump main-nav" aria-label="Dashboard"><a href="#overview" id="local-nav">Overview</a><a href="#analytics">Usage</a><a href="#flows">Flows</a><a href="#investigate">Investigate</a><a href="#alerts">Alerts <span id="alert-count" hidden></span></a><a href="#settings">Settings</a></nav>
+<div id="capture-warning" role="status">{{with .CaptureWarning}}<a href="#settings">{{.}} · Traffic visibility →</a><button type="button" aria-label="Dismiss visibility notice">×</button>{{end}}</div>
+<div id="address-notice" role="status">{{with .Result}}{{if .AddressNotice}}<a href="#alerts"><strong>⚠ {{.AddressNotice}}</strong><span>Review alerts →</span></a>{{end}}{{end}}</div>
+{{if or .From .To}}<p class="period">From {{or .From "start"}} to {{or .To "end"}} · <a href="/?dataset={{.Dataset}}">Clear range</a></p>{{end}}
+{{if gt (len .Datasets) 1}}<form id="dataset-picker" class="jump"><label>Dataset <select name="dataset">{{range .Datasets}}<option {{if eq $.Dataset .}}selected{{end}}>{{.}}</option>{{end}}</select></label><button>Open</button></form>{{end}}
+<dialog id="range-picker" aria-labelledby="range-title"><form>
+<h2 id="range-title">Choose a time range</h2><p class="note"></p>
+<label>From<input name="start" required type="datetime-local"></label>
+<label>Until<input name="end" required type="datetime-local"></label>
+<output role="alert"></output>
+<div class="jump"><button type="button">Cancel</button><button>Apply range</button></div></form></dialog>
+{{with .Result}}
+{{if .Retention}}<div class="retention">{{.Retention}}</div>{{end}}
+{{if $.Rolling}}<section id="history-card"><div class="section-title"><h2>Internet trend</h2>{{if $.Receiver}}<button data-report="Devices">▥ Daily report</button>{{end}}<div class="switches" id="ranges"><button data-span="minute" aria-pressed="true">Last minute</button><button data-span="hour">Hour</button><button data-span="day">Day</button><button data-span="week">Week</button><button data-span="month">Month</button></div></div><div id="trend-chart" hidden></div><p id="trend-readout" role="status"></p></section>{{end}}
+<div id="live-overview">
+{{if $.Receiver}}<section id="network-ads" class="ad-report"><div class="section-title"><h2>Ads &amp; analytics</h2>{{if $.Admin}}<a class="secondary-link" href="#rules">Privacy rules ↗</a>{{end}}</div>
+{{with $.Ads}}<div class="ad-totals"><strong>{{.Domains}} {{if eq .Domains 1}}domain{{else}}domains{{end}}</strong><span>↓ <span data-volume-label="{{.Download}}">{{.Download}} B</span></span><span>↑ <span data-volume-label="{{.Upload}}">{{.Upload}} B</span></span><b><span data-volume-label="{{.Total}}">{{.Total}} B</span></b></div>
+<div class="ad-grid">{{range .Top}}<div><strong>{{.Provider}}</strong><b><span data-volume-label="{{.Total}}">{{.Total}} B</span></b><small>{{.Category}} · {{.Domain}}</small></div>{{end}}</div>
+{{else}}<p class="note">{{if $.AdChecked}}No ad or analytics services matched the visible names in this period.{{else}}Detailed names are unavailable for this view. Try a device in Overview.{{end}}</p>{{end}}
+<small>{{if $.AdPartial}}Partial sample · {{end}}Shows data sent and received by service. A match cannot tell you what was shared.</small></section>{{end}}
+{{if $.Rolling}}<section class="pulse"><div class="section-title"><h2>Last minute</h2><span class="note">5s averages · gaps have no observations</span></div>
+<div class="spark">{{range .Rates}}<span data-volume="{{.}}"></span>{{end}}</div></section>{{end}}
+<div class="grid">
+<section class="traffic">
+<div class="section-title"><h2>Internet traffic</h2><span class="badge {{.Coverage}}">{{.Coverage}} coverage</span></div>
+<div class="total"><strong data-counter="total" data-volume-label="{{.Total}}">{{number .Total}} B</strong></div>
+<svg class="meter" viewBox="0 0 1000 18" preserveAspectRatio="none" aria-hidden="true">
+<defs><pattern id="ticks" width="16" height="18" patternUnits="userSpaceOnUse"><rect width="3" height="18" fill="#141e29"/></pattern></defs>
+<rect width="1000" height="18" fill="{{if eq .Total "0"}}#304254{{else}}#ae9aff{{end}}"/>
+<rect width="{{split .Download .Total}}" height="18" fill="#5ce1bd"/>
+<rect width="1000" height="18" fill="url(#ticks)"/></svg>
+<div class="directions">
+<div><h3 class="down"><svg viewBox="0 0 7 7" aria-hidden="true"><path d="M3 0h1v5h1V4h1V3h1v1H6v1H5v1H4v1H3V6H2V5H1V4H0V3h1v1h1v1h1z"/></svg>Download</h3>
+<b data-counter="download" data-volume-label="{{.Download}}">{{number .Download}} B</b>{{if .DownPackets}}<p>{{number .DownPackets}} packets</p>{{end}}</div>
+<div><h3 class="up"><svg viewBox="0 0 7 7" aria-hidden="true"><path d="M3 7h1V2h1v1h1v1h1V3H6V2H5V1H4V0H3v1H2v1H1v1H0v1h1V3h1V2h1z"/></svg>Upload</h3>
+<b data-counter="upload" data-volume-label="{{.Upload}}">{{number .Upload}} B</b>{{if .UpPackets}}<p>{{number .UpPackets}} packets</p>{{end}}</div>
+</div>
+</section>
+<section class="map" id="global">
+<div class="section-title"><h2>Global map</h2><span class="note">{{if eq .Unlocated .Total}}No location evidence{{else}}Approximate · IP country{{end}}</span></div>
+<div class="map-data" hidden data-from="{{$.From}}" data-to="{{$.To}}" data-watch="{{$.WatchCountries}}">{{range $code, $total := .MapTotals}}<span data-code="{{$code}}" data-bytes="{{$total}}"></span>{{end}}</div>
+<div class="atlas"><img src="/world.svg" alt="Approximate locations. Use the Locations list below."></div>
+<div class="row"><a href="#flows?country=Unlocated"><i></i>Unlocated</a><b data-volume-label="{{.Unlocated}}">{{number .Unlocated}} B</b></div>{{if .UnlocatedPeers}}<div class="geo-gaps"><small>Network owner · registration country only</small>{{range .UnlocatedPeers}}<a href="{{$.Link "country" "Unlocated" "q" .Link}}#flows"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M6 1h8v6h-3v3h7v3h2v6h-8v-6h3v-1H5v1h3v6H0v-6h2v-3h7V7H6z"/></svg><span>{{.Link}}<small>{{.Label}}</small></span><b data-volume-label="{{.Detail}}">{{number .Detail}} B</b></a>{{end}}</div>{{end}}<p class="geo-note">IP estimates · Mar 2025 · <a href="#Locations">All locations ↗</a></p>
+</section>
+<section class="activity">
+<div class="section-title"><h2>Network activity</h2><span class="note">{{.Devices}} local {{if eq .Devices 1}}device{{else}}devices{{end}}</span></div>
+<div class="row"><span>Local address</span><b>{{if .Device}}{{.Device}}{{else if .Devices}}Multiple addresses{{else}}Unavailable{{end}}</b></div>
+<div class="row"><span>Remote peer</span><b>{{or .Peer "Unavailable"}}</b></div>
+<div class="row"><span>Services</span><a href="#Services">View ranking</a></div>
+<div class="row"><span>Unknown domain</span><b data-volume-label="{{.Unknown}}">{{number .Unknown}} B</b></div>
+</section>
+
+</div>
+{{if eq .Coverage "partial"}}<p class="warn">Partial coverage · {{.Baselines}} missing baselines · {{.Quarantined}} quarantined · {{.ClockWarnings}} clock warnings · {{number .Unresolved}} B unresolved</p>{{end}}
+{{if not .Settled}}<p>No settled observations in this interval.</p>{{end}}
+
+</div><section id="local" {{if $.Receiver}}data-shared="true"{{end}} data-gateway="{{$.Gateway}}" data-guest="{{$.GuestCIDR}}" {{if $.Admin}}data-token="{{$.CSRF}}"{{end}} hidden data-dataset="{{$.Dataset}}" aria-label="Local network">
+<div class="lan-bar"><div class="switches" id="lan-layouts" role="group" aria-label="Local layout"><button data-layout="wires">Diagram</button><button data-layout="devices">Devices</button><button data-layout="services">Services</button></div><div class="switches"><button id="lan-motion" aria-label="Animate traffic" title="Turn motion off" aria-pressed="true"><svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M1 4h7v2H1zM4 9h5v2H4zM1 14h7v2H1zM11 3l9 7-9 7z"/><path class="slash" d="M1 2l1-1 17 17-1 1z" stroke="currentColor"/></svg></button><button id="lan-clear">Clear</button></div></div>
+<div class="lan-status"><span id="lan-state" role="status">Reading observations…</span><div class="zoom"><button id="lan-align" title="Arrange groups and devices on the grid">Align</button><button id="lan-undo" disabled title="Undo last change" aria-label="Undo last change">↶</button><button id="lan-group-add">＋ Group</button><button id="lan-minus" aria-label="Zoom out">−</button><button id="lan-fit" aria-label="Fit all devices">100%</button><button id="lan-plus" aria-label="Zoom in">+</button></div></div>
+<div id="lan-filter" hidden><span></span><button>Clear service</button></div>
+<div id="lan-space-menu" role="group" aria-label="Workspace options" hidden>
+<button value="group">+ Add group</button><button value="draw">Choose default space</button>
+<button value="subnets" aria-pressed="false">Group by subnet</button>
+<button value="remove">Delete default space</button>
+</div>
+<dialog id="lan-group" aria-labelledby="lan-group-title"><form>
+<div class="lan-bar"><h2 id="lan-group-title">Add group</h2><button type="button" id="lan-group-close" aria-label="Close group editor">✕</button></div>
+<div class="group-options"><div><label>Group name<input id="lan-group-name" required maxlength="48" placeholder="Studio NUC"></label>
+<label>Icon <span id="lan-group-preview"></span><select aria-label="Group icon" id="lan-group-icon"></select></label>
+<label>Group gateway<select id="lan-parent"></select></label><small>Shows the selected host above its guests. Diagram only.</small>
+<label><input type="checkbox" id="lan-group-route"> Draw wires through group header</label>
+</div><div><h3>Devices on this page</h3><div id="lan-members"></div></div></div><output></output>
+<div class="lan-bar"><button>Save group</button><button type="button" id="lan-group-remove">Remove group</button></div>
+</form></dialog>
+<dialog id="lan-picker" aria-labelledby="lan-picker-title"><div class="lan-bar"><h2 id="lan-picker-title">Device icon</h2><button id="lan-close" aria-label="Close icon picker">✕</button></div><p></p><form id="lan-alias" class="controls"><label>Device name<input id="lan-name" placeholder="Use detected name" maxlength="48" autocomplete="off"></label><button>Save device</button><button type="button" id="lan-hostname">Find hostname</button><button type="button" id="lan-ask" hidden>Ask device via mDNS</button><button id="lan-reset-name" type="button">Reset name</button></form><div id="lan-choices"></div><output></output></dialog>
+<div class="lan-layout">
+<div id="lan-alternative" hidden></div>
+<div class="lan-diagram">
+<details id="lan-tunnels" hidden><summary></summary><p>Remote host → VPN server · Last minute</p><div></div></details>
+<div id="lan-grid"><div class="lan-plane"><div class="lan-grid">
+<svg id="lan-wires" aria-hidden="true"></svg>
+<div id="lan-hosts" aria-label="Local devices and observed peers"></div>
+</div></div></div><div id="lan-pages"></div>
+<div class="lan-legend"><span class="lan-in">← Received</span><span class="lan-out">Sent →</span><span>┄ Earlier</span><span>◆ Possible VPN</span></div>
+</div>
+<button id="lan-toggle" aria-expanded="true">◨</button><aside class="lan-inspector"><div class="lan-bar"><h3>Inspector</h3><button id="lan-widen" title="Collapse inspector" aria-label="Collapse inspector">⇥</button></div><div id="lan-detail"></div></aside>
+</div>
+<section id="flows" hidden>
+{{if $.Receiver}}{{if $.GuestCIDR}}<div class="switches network-picker" role="group" aria-label="Network" id="flow-network"><button data-net="" aria-pressed="true">All networks</button><button data-net="main" aria-pressed="false">Main</button><button data-net="guest" aria-pressed="false" title="{{$.GuestCIDR}}">Guest</button></div>{{end}}<div class="flow-clock"><div class="switches" id="flow-period" role="group" aria-label="Flow time range">
+<button data-min="1">Live · 1m</button><button data-min="5">5m</button><button data-min="15">15m</button><button data-min="60">1h</button><button data-min="360">6h</button><button data-min="1440">24h</button>{{if $.Rolling}}<button data-min="10080">7d</button>{{end}}</div>
+<div class="switches"><button id="flow-back" aria-label="Previous interval">←</button><output id="flow-time"></output><button id="flow-forward" aria-label="Next interval">→</button></div></div>{{end}}<section class="paths"><div class="section-title"><h2>Connections</h2><button id="clear-pair" hidden>× Clear connection</button><small>Largest pairs on this page</small></div><div class="routes"></div></section>
+<div class="lan-bar"><h2>Traffic flows</h2><div class="switches">{{if or $.Admin $.ExportAccess}}<button id="flow-export" disabled>↓ Export page</button>{{end}}<button id="lan-prev">Newer</button><button id="lan-next">Older</button></div></div>
+<p id="flow-scope"></p>
+<div class="controls flow-tools">
+<label>DNS · all pages<input id="flow-dns" type="search" maxlength="128" placeholder="*.com, *.com.* *.cn"></label>
+<label>Search this page<input id="flow-text" type="search" maxlength="128" placeholder="Address, site or service"></label>
+<label>Protocol · this page<select id="flow-proto"><option value="">All protocols</option><option>TCP</option><option>UDP</option><option>ICMP</option><option>ICMPv6</option></select></label>
+<label>Direction<select id="flow-dir"><option value="">Both ways + LAN</option><option value="upload">↑ Upload</option><option value="download">↓ Download</option><option value="internal">↔ LAN</option></select></label>
+<label>Port<input type="number" id="flow-port" min="0" max="65535" placeholder="Any"></label>
+<label>Order<select id="flow-order"><option value="End">Newest</option><option value="Bytes">Most bytes</option><option value="Packets">Most packets</option><option value="From">Source</option><option value="To">Destination</option><option value="ApplicationProtocol">Protocol</option><option value="Service">Site / Service</option></select></label>
+<button id="flow-reset">Reset table</button>
+</div>
+<div id="flow-profile"></div><p id="flow-count" role="status"></p>
+<div class="flow-columns" aria-label="Sort this page"><button data-column="End" id="flow-zone">Time</button><button data-column="From">Source → Destination</button><button data-column="ApplicationProtocol">Protocol</button><button data-column="Service">Site / Service</button><button data-column="Bytes">Packets · Traffic</button></div>
+<div id="lan-flows"></div>
+<div id="flow-detail" tabindex="-1"></div>
+</section>
+</section>
+<div class="switches" id="widgets" hidden><span>Analytics panels</span>{{if $.Rolling}}<button data-part="pulse">Rates</button>{{end}}<button data-part="map">Map</button></div>
+<section class="evidence" id="usage">
+{{if $.GuestCIDR}}<div class="switches network-picker" role="group" aria-label="Network" id="usage-network"><button data-net="" aria-pressed="true">All networks</button><button data-net="main" aria-pressed="false">Main</button><button data-net="guest" aria-pressed="false" title="{{$.GuestCIDR}}">Guest</button></div>{{end}}<div id="usage-period" class="switches" role="group" aria-label="Usage time range"><button data-min="1">Live · 1m</button><button data-min="5">5m</button><button data-min="15">15m</button><button data-min="60">1h</button><button data-min="360">6h</button><button data-min="1440">24h</button>{{if $.Rolling}}<button data-min="10080">7d</button>{{end}}</div>
+<section id="quick-history" hidden>
+<div class="section-title"><h2>Internet usage</h2><span class="note">All devices · saved minute totals</span></div>
+<div id="quick-totals" role="status"></div><div id="quick-chart" aria-label="Internet traffic by interval"></div>
+<div class="jump"><a id="quick-flows" href="#flows">View flows →</a><button id="compare-period" hidden>⇄ Compare previous period</button><button id="quick-details" hidden>Retry rankings</button></div>
+<div id="period-coverage"></div><div id="comparison" hidden></div>
+<div id="quick-progress" role="status" hidden></div>
+
+</section>
+<div id="usage-rankings"><div class="section-title"><h2>Ranked Internet usage</h2><span class="note">Top 10 by total</span></div>
+<div class="switches" id="sort" role="group" aria-label="Sort usage by"><span>Sort by</span>
+<button data-sort="size" aria-pressed="true">Total</button><button data-sort="down" aria-pressed="false">Download</button><button data-sort="up" aria-pressed="false">Upload</button></div>
+<div class="panels" data-label="Usage breakdown">
+<div class="pane" id="Trend"><h3>Apps by period</h3>{{if $.Receiver}}<div id="hour-apps" aria-live="polite"></div>{{else}}<p class="note">Hourly history · latest 48 active hours</p>{{range .Timeline}}<div class="row rank"><span class="hour">{{.Label}}</span><b data-volume-label="{{.Detail}}">{{number .Detail}} B</b><svg viewBox="0 0 1000 8" preserveAspectRatio="none"><rect width="{{split .Detail $.Result.Total}}" height="8" fill="#5ce1bd"/></svg></div>{{else}}<p>No active hours.</p>{{end}}{{end}}</div>
+{{template "rankings" $}}</div></div></section>
+<dialog id="country-case" aria-labelledby="country-heading"><div class="section-title"><h2 id="country-heading">Country watch</h2><form method="dialog"><button aria-label="Close">×</button></form></div>
+<div class="country-scroll report-scroll"><p class="note"></p>
+<form id="country-add" hidden>
+<label>Country<select id="allow-country" required></select></label>
+<label>IP address or domain<input id="allow-target" required maxlength="254" spellcheck="false" autocapitalize="none" autocomplete="off" placeholder="example.org or 192.0.2.8"></label>
+<button type="submit">＋ Add</button>
+</form>
+<output role="status"></output><div id="country-rows"></div>
+<div class="jump"><button id="country-prev">← Newer</button><button id="country-next">Older →</button></div></div></dialog>
+<section class="evidence" id="alerts">
+<div class="section-title"><h2>Alerts</h2><a href="#alert-options">⚙ Alert settings</a></div>
+<div class="switches" id="inbox-tabs"><button aria-pressed="true" data-review-tab="open">Inbox</button><button aria-pressed="false" data-review-tab="history">History</button></div>
+<p class="note" id="inbox-help" role="status">Acknowledged and cleared alerts stay in History until expiry.</p>
+<div id="inbox-list">{{template "inbox" $}}</div></section>
+<dialog id="alert-case" aria-labelledby="alert-flow-title"><div class="section-title"><h2 id="alert-flow-title">Alert flows</h2><form method="dialog"><button aria-label="Close">×</button></form></div><div class="report-scroll"></div></dialog>
+<section class="evidence" id="investigate"><h2>Investigate</h2><div id="pinned-case" hidden></div>{{if $.GuestCIDR}}<div class="switches network-picker" role="group" aria-label="Network" id="investigate-network"><button data-net="" aria-pressed="true">All networks</button><button data-net="main" aria-pressed="false">Main</button><button data-net="guest" aria-pressed="false" title="{{$.GuestCIDR}}">Guest</button></div>{{end}}<div id="investigate-period" class="switches" role="group" aria-label="Investigation time range"></div><p id="trace-status" class="note" role="status" hidden></p><div id="case-summary"></div><form id="trace-search" class="controls"><label>Find a device, website or peer<input name="trace" placeholder="IP address or name" value="{{index $.Inputs "q"}}"></label><button>Trace flows</button><a href="/?dataset={{$.Dataset}}#investigate">Reset</a></form><nav class="jump">{{if $.Inspect}}<a href="#evidence">Inspect packets</a>{{end}}{{if $.InspectAccess}}<a href="#recordings">Recordings</a>{{end}}</nav>
+<div class="panels" data-label="Investigation">{{template "investigation" $}}</div></section>
+
+{{with $.Inspect}}
+<section id="evidence" class="evidence">
+<div class="section-title"><h2>Packet explorer</h2><span class="note">Whole file · {{.Stats.Accepted}} of {{.Stats.Frames}} indexed</span></div>
+<p class="note">{{.Stats.Unsupported}} unsupported · {{.Stats.Truncated}} truncated · {{.Stats.Fragments}} fragments · {{.Stats.Malformed}} malformed</p>
+<nav><a href="{{$.Link "" ""}}#evidence">Devices</a>
+{{if $.Selection.Device}} / <a href="{{$.Link "device" $.Selection.Device}}#evidence">{{$.Selection.Device}}</a>{{end}}
+{{if $.Selection.Conversation}} / {{$.Selection.Conversation}}{{end}}</nav>
+{{if not $.Selection.Conversation}}
+<h3>{{if $.Selection.Device}}Conversations{{else}}Devices and interfaces{{end}}</h3>
+{{range .Groups}}<div class="row">
+{{if $.Selection.Device}}<a href="{{$.Link "device" $.Selection.Device "conversation" .Name}}#evidence">{{.Name}}</a>
+{{else}}<a href="{{$.Link "device" .Name}}#evidence">{{.Name}}</a>{{end}}
+<b>{{.Count}} packets · {{.Bytes}} B</b></div>{{else}}<p>No matching packets.</p>{{end}}
+{{else}}
+<form action="/export" method="get">{{range $k,$v:=$.Inputs}}{{if $v}}<input type="hidden" name="{{$k}}" value="{{$v}}">{{end}}{{end}}
+<input type="hidden" name="dataset" value="{{$.Dataset}}"><input type="hidden" name="device" value="{{$.Selection.Device}}"><input type="hidden" name="conversation" value="{{$.Selection.Conversation}}"><input type="hidden" name="from" value="{{$.From}}"><input type="hidden" name="to" value="{{$.To}}">
+{{range .Packets}}<div class="row"><label>{{if or $.ExportAccess (eq (index $.Features "decoder") "on demand")}}<input type="checkbox" name="frame" value="{{.Number}}">{{end}} #{{.Number}}</label>
+<a href="{{$.Link "device" $.Selection.Device "conversation" $.Selection.Conversation "packet" .Number "after" $.Selection.After}}#detail">{{.Time}}</a><b>{{.Direction}} · {{.Length}} / {{.Original}} B</b></div>{{else}}<p>No matching packets.</p>{{end}}
+{{if and .Packets $.ExportAccess}}<button>Export selected PCAPNG</button>{{end}}
+{{if and .Packets (eq (index $.Features "decoder") "on demand")}}<button type="button" id="decode-file">Decode selected with TShark</button>{{end}}</form>
+{{end}}
+{{if .Next}}<a href="{{$.Link "device" $.Selection.Device "conversation" $.Selection.Conversation "after" .Next}}#evidence">Next page →</a>{{end}}
+{{if .Problem}}<p class="warn" id="detail">{{.Problem}}</p>{{end}}
+{{with .Detail}}<div id="detail"><h2>Frame #{{.Number}}</h2>
+<p>Interface {{.Interface}} · Link type {{.Link}} · {{if .Tagged}}VLAN {{.VLAN}}{{else}}Untagged{{end}} · IP protocol {{.Protocol}} · {{.IPBytes}} IP bytes</p>
+<p>{{.Src}}{{if .HasPorts}} port {{.SrcPort}}{{end}} → {{.Dst}}{{if .HasPorts}} port {{.DstPort}}{{end}}</p>
+<p class="note">Hex and ASCII · first 4 KiB</p></div>{{end}}
+{{if .Dump}}<pre>{{.Dump}}</pre>{{end}}
+</section>
+{{end}}
+
+{{end}}{{end}}
+{{if and .CSRF .InspectAccess}}
+<section class="evidence" id="recordings" data-key="{{.CSRF}}">
+<h2>Packet recordings</h2>
+<p class="note">Closed segments only · independent of accounting. Gaps and earlier stream packets may be missing.</p>
+<button id="refresh-ring">Refresh recordings</button>
+<p id="coverage" role="status"></p>
+<div class="segments"></div>
+<form id="job">
+<label>Endpoint IP<input name="address" placeholder="Any address"></label>
+<label>From UTC<input name="from" placeholder="RFC 3339"></label>
+<label>To UTC<input name="to" placeholder="Exclusive"></label>
+<label><input type="checkbox" name="deep" disabled> TShark</label>
+<label>Display filter<input name="filter" disabled maxlength="256" placeholder="udp"></label>
+<button>Inspect segments</button><button type="button" id="release">Cancel / release</button>
+</form>
+<p id="job-status" role="status"></p><div id="results"></div><pre id="bytes" hidden></pre>
+</section>{{end}}
+{{if .Profile}}<section class="evidence" id="settings"><h2>Settings</h2>
+<nav class="setting-jumps" aria-label="Settings sections">
+<a href="#preferences">▦ General</a>{{if .Admin}}<a href="#ids-setup">◈ Intrusion detection</a><a href="#plugin-guide">▣ Plugins</a>{{end}}
+{{if .Result}}<a href="#alert-options">⚑ Alerts</a>{{end}}{{if .Receiver}}<a href="#history-settings">◷ Storage</a>{{end}}
+{{if .Admin}}<a href="#activity-learning">✦ Learn</a><a href="#updates">↻ Updates</a><a href="#detection-data">▤ Local data</a>{{end}}
+<a href="#host-tools">⚙ Tools</a></nav>
+<div class="settings-grid" id="preferences">
+<article><h3><svg class="setting-icon" aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges"><path fill-rule="evenodd" d="M3 1h10v2h2v10h-2v2H3v-2H1V3h2zM3 3v10h10V3zM7 4h2v3h3v2H7z"/></svg>Display</h3><label class="zone-choice">Time zone<select id="display-zone"></select></label><p class="note" id="zone-note">This browser only. Exports stay in UTC.</p></article>
+{{if .Result}}<article><h3><svg class="setting-icon" aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges"><path fill-rule="evenodd" d="M5 1h6v5H9v2h5v3h2v5h-6v-5h2v-1H4v1h2v5H0v-5h2V8h5V6H5z"/></svg>VPN clients</h3>
+<label>Addresses assigned by your VPN<input id="lan-vpn-pools" placeholder="10.8.0.0/24" maxlength="300"></label>
+<p>Enter the address range your VPN gives remote devices. It must be separate from your home network. Devices appear when Wirehound sees incoming traffic.</p>
+<button id="lan-vpn-save">Save pools</button> <output id="lan-vpn-status"></output></article>{{end}}
+<article><h3><svg class="setting-icon" aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges"><path fill-rule="evenodd" d="M1 1h6v6H1zM9 1h6v6H9zM1 9h6v6H1zM9 9h6v6H9z"/></svg>Plugins</h3>
+{{if .PluginCatalog}}<p>Find out what each plugin does, then turn on the ones you need.</p><a href="#plugin-guide">Explore plugins ↓</a>
+{{else if eq .Profile "lite"}}<p>Lite includes local alerts. Advanced inspection requires Heavy on a supported system.</p>{{else if .MonitorInterface}}<p>In Services → Wirehound choose Applications only for names, Applications + nDPI for packet samples or All plugins for Athar and Suricata. Changing mode restarts monitoring.</p>{{else}}<p>This installation has no plugin packages. The dashboard still works.</p>{{end}}</article>
+<article><h3><svg class="setting-icon" aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges"><path fill-rule="evenodd" d="M1 1h14v9h-2v2h-2v2H9v2H7v-2H5v-2H3v-2H1zM3 3v6h2v2h2v2h2v-2h2V9h2V3z"/></svg>Dashboard access</h3><p>{{if .Viewer}}{{if .Plain}}HTTP · Your connection is not encrypted{{else}}HTTPS{{end}} · Anyone who can open this dashboard can change shared settings and turn on internet updates.{{else}}Local session · settings available to dashboard users.{{end}}</p></article>
+</div>{{if $.Receiver}}<section class="settings-block" id="daily-settings"><h2>▥ Daily report</h2>
+<p>See how your devices use the Internet. Reports stay here and follow UTC days.</p>
+<div class="switches"><button data-report="Devices">Daily report</button><button data-report="Health">Monitor health</button>
+{{if $.Admin}}<button data-report="Budgets">Traffic budgets</button><button data-report="Transfer">Transfer settings</button>{{end}}</div></section>
+<section id="history-settings" class="settings-block"><h2>▥ Storage &amp; history</h2><div id="storage-stats" class="storage-grid" role="status">Checking local history…</div>
+<p class="note">Older charts group traffic to save space. Expect one point per minute for two days, every 15 minutes for a week and hourly for a month. Available history depends on traffic and free space.</p>{{if and $.ArchiveAvailable $.Result}}
+<form id="daily-plan" class="settings-block" data-token="{{$.CSRF}}">
+<div class="section-title"><h3>▥ Long-term history</h3><button type="button" data-browse>Browse saved days</button></div>
+<p>Keep a daily report of internet use, busiest devices, apps and destinations. Reports combine all networks. No packet contents or individual connections.</p>
+<div class="daily-controls"><label><input type="checkbox" name="enabled"> Save daily reports</label><label>Keep for <input name="days" type="number" min="1" max="3650" required value="365"> days</label><button disabled>Save</button></div>
+<p class="note" id="daily-estimate"></p><output role="status"></output>
+<small>Stored on this device without encryption. Reducing the period removes older reports. Switching off stops collection and keeps existing reports.</small>
+</form>
+<dialog id="daily-view" aria-label="Saved daily reports">
+<div class="section-title"><h2>Saved days · All networks</h2><form method="dialog"><button aria-label="Close reports">×</button></form></div>
+<div class="report-scroll"><label>Day (UTC) <select aria-label="Saved day"></select></label>
+<div id="daily-report" aria-live="polite"></div></div></dialog>
+{{else if $.MonitorInterface}}<p class="note">Long-term reports require a direct monitor with one-minute summaries and persistent storage.</p>{{end}}
+</section>{{end}}
+{{if .Admin}}
+<section class="settings-block" id="ids-setup"><h2>◈ Intrusion detection</h2>
+<p>Suricata checks traffic for signs of an attack. Choose one source per network to avoid duplicate warnings in Alerts.</p>
+<div class="settings-grid ids-paths">
+<article><h3>⇥ Receive from an existing IDS</h3>
+<strong id="eve-state">{{if .Receiver}}Checking listener…{{else}}Requires live monitoring{{end}}</strong>
+<p>Already using Suricata on this device? Send its alerts here and keep managing its rules where you do now. You can leave the Suricata plugin off.</p>
+<details><summary>Set up local delivery</summary>
+<p><b>OPNsense</b> · Services → Wirehound → Receive local Suricata alerts → Apply. This restarts monitoring.</p>
+<p><b>Standalone</b> · Add <code>--eve-syslog-port 5514</code> to <code>monitor</code> or <code>receive</code> and restart.</p>
+<p>Forward one EVE alert per UDP message to <code id="eve-address">127.0.0.1:5514</code> from local syslog. Delivery is best effort. Check the saved count after the next alert.</p></details>
+</article>
+<article><h3>◈ Install Wirehound’s own Suricata</h3>
+<strong id="engine-state">{{range .Plugins}}{{if eq .ID "suricata"}}{{.State}}{{end}}{{end}}</strong>
+{{if .Router}}<p>Choose the optional ARM64 package below. It checks visible packets, skips incomplete frames and pauses under resource pressure. Rule files must fit within 1 MiB.</p><div id="engine-setup">Requires an ARM64 router and enough free memory.</div>{{else}}<p>Choose this if you need Wirehound to run the checks itself. It needs full traffic access and more memory and processing power. Available with Heavy on FreeBSD amd64.</p>
+<div id="engine-setup"><p><b>Standalone</b> · Keep the Heavy archive together. Start the Heavy monitor with <code>--plugin-dir bundled</code> and full capture.</p>
+<p><b>OPNsense</b> · Choose All plugins in Services → Wirehound and apply to restart monitoring.</p></div>{{end}}
+{{range .Plugins}}{{if eq .ID "suricata"}}
+{{if .Enabled}}<a href="#plugin-rules">Edit or import signatures →</a><a href="#feed-plans">Signature updates →</a>
+{{else}}<p>Install the offline package, then enable the engine and review its rules.</p><a href="#module-suricata">{{if .Installed}}Enable{{else}}Install{{end}} in plugin manager →</a>{{end}}
+{{end}}{{end}}</article></div></section>{{end}}
+{{if .Admin}}<section id="activity-learning" class="settings-block ai-learn">
+<div class="section-title"><h2>✦ Wirehound Learn</h2><strong class="mode" id="ai-state">Checking…</strong></div>
+<p>Wirehound learns what activities like streaming look like on your network. When it cannot name an app, it may suggest an activity marked ≈ in Flows. Learning stays on this device.</p>
+<p id="ai-model"></p>
+<details><summary>How reliable are the estimates?</summary>
+<p>Examples come from traffic Wirehound recognises. A mix of activities helps more than repeats from one connection. Checks show how often a suggestion agreed with a name found later.</p>
+<div id="ai-progress" class="settings-grid"></div></details>
+<div class="jump">{{if .MonitorInterface}}<button id="ai-auto" disabled>Learn every 30 min</button><button id="ai-train">Train locally</button>{{else}}<small>Live monitoring required for training and estimates.</small>{{end}}<button id="ai-download">Export model</button><button type="button" id="ai-choose-upload">Import model…</button><input type="file" id="ai-upload" accept=".json" hidden><button id="ai-forget">Clear learning</button></div>
+<small>Saves up to 50,000 examples for 30 days. Learning leaves out addresses and message contents.</small>
+<p role="status" id="ai-result"></p></section>
+{{end}}{{if $.Result}}<section id="alert-options" class="settings-block"><h2>⚑ Alert settings</h2>{{if $.MonitorInterface}}<details><summary>◷ Device activity · <span id="behavior-status">Learning</span></summary>
+<p>Every five minutes Wirehound checks for changes from the previous day. It needs a record of at least 80% of that day and 12 active periods. Each type of change alerts once per device per day (UTC).</p>
+<ul><li>Upload ≥50 MB and at least 5× usual</li><li>Traffic ≥20 MB after six quiet hours</li><li>Unfamiliar domain or IP ≥10 MB</li><li>New identified app ≥2 MB</li></ul>
+<p>Changes are clues. Updates, new habits and reassigned IPs can trigger them.</p></details>
+<p class="note">↗ Public upload watch · Flags a device that sends 50 MB or more in a minute to internet addresses on port 22, often used for remote access (SSH). Backups can trigger this too.</p>{{end}}
+<div class="settings-grid">
+{{if and $.Receiver $.Admin}}<article><h3>⚑ Unfriendly country watch</h3>
+<p>Alert on transfers to or from selected IP locations. A location match alone doesn’t indicate an attack.</p>
+<strong id="country-count" data-codes="{{$.WatchCountries}}"></strong>
+<div class="jump"><button id="edit-watch">Choose countries</button><button id="watch-muted">IP &amp; domain allowlist</button></div>
+<dialog id="watch-dialog" aria-labelledby="watch-title"><form id="watch-form"><div class="section-title"><h2 id="watch-title">Watch countries</h2><button type="button" aria-label="Close" id="watch-close">×</button></div>
+<input type="search" placeholder="Search name or country code" aria-label="Search countries" id="watch-search">
+<div id="watch-map"></div><div id="watch-list"></div>
+<div class="jump"><button id="watch-save">Save selection</button><button type="button" id="watch-clear">Clear selection</button></div>
+<output role="status"></output></form></dialog></article>{{end}}
+
+<article><h3><svg class="setting-icon" aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges"><path fill-rule="evenodd" d="M1 1h14v9h-2v2h-2v2H9v2H7v-2H5v-2H3v-2H1zM3 3v6h2v2h2v2h2v-2h2V9h2V3z"/></svg>Packet inspection</h3>
+{{if $.PacketRuleStatus}}<p>{{$.PacketRuleStatus}}</p><a href="#plugin-rules">Suricata rules →</a>
+{{else}}<strong>Suricata signatures off</strong><p>Wirehound is not checking packets against these rules. Alerts from an existing Suricata service can still arrive.</p>{{end}}
+{{if $.Admin}}<a href="#ids-setup">Choose alert source →</a>{{end}}</article>
+<article><h3><svg class="setting-icon" aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges"><path fill-rule="evenodd" d="M5 1h6v5H9v2h5v3h2v5h-6v-5h2v-1H4v1h2v5H0v-5h2V8h5V6H5z"/></svg>Privacy</h3><p>Check recent activity against your own rules, such as a limit on how much a device uploads. You decide when to run the check.</p><a class="secondary-link" href="#rules">Privacy rules →</a></article>
+<article><h3><svg class="setting-icon" aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges"><path fill-rule="evenodd" d="M1 1h6v6H1zM9 1h6v6H9zM1 9h6v6H1zM9 9h6v6H9z"/></svg>Spamhaus DROP · IPv4</h3><p>Flags connections to addresses on a list of networks associated with abuse. A match needs review.</p><p>{{$.FeedStatus}}</p>{{if $.Admin}}
+<a href="#updates">Update settings →</a>{{end}}</article>
+</div>
+{{if or $.Admin $.LANRules}}<div class="alert-options" id="rules"><h3>Privacy rules</h3>
+<div id="endpoint-settings">
+<h4>Services, labels &amp; watches</h4>
+<p>Labels help you recognise a shared address. Only an observed name or IP can trigger a watch. Each device alerts once per target per hour.</p>
+<div id="endpoint-list"></div>
+<form id="endpoint-watch" class="jump"><input aria-label="Watch exact IP or domain" required placeholder="IP or exact domain" maxlength="253"><button>Watch endpoint</button></form>
+<label>Repeated ad or analytics traffic
+<select id="ad-repeat"><option value="0">Off</option><option value="3">3 active minutes in 10</option><option value="5">5 active minutes in 10</option><option value="8">8 active minutes in 10</option></select></label>
+<p>One alert per device and provider in each fixed ten-minute window. Counts minutes with outgoing traffic to listed sites. Frequent contact can be normal.</p>
+<output id="watch-feedback"></output></div>
+<div id="ad-settings">
+<h4>Ads &amp; analytics</h4>
+<p>Review the services counted in Overview and each device’s Inspector. Only selected watches create privacy findings when you run a check.</p>
+<div class="jump"><button type="button" id="ad-open">Browse &amp; edit list</button><button type="button" id="ad-pack">Add 8 privacy checks</button><button type="button" id="ad-ids">Download Suricata rules</button></div>
+<div role="status"></div>
+<dialog id="ad-editor" aria-labelledby="ad-title">
+<header><h3 id="ad-title">Ads &amp; analytics</h3><button type="button" aria-label="Close list">×</button></header>
+<p>Matches a domain and its subdomains. Add to stats or choose Watch to copy a rule into the editor for a dry run.</p>
+<div class="pulse-tools"><button type="button" id="ad-check">Test detection</button><output id="ad-check-result" aria-live="polite"></output></div>
+<form id="ad-add"><label>Domain<input name="domain" required maxlength="253" placeholder="metrics.example.org"></label><label>Service<input name="provider" required maxlength="64" placeholder="Service name"></label><label>Purpose<select name="kind"><option>Ads</option><option>Ad measurement</option><option>Analytics</option></select></label><button>Add to stats</button></form>
+<div class="ad-tools"><input type="search" aria-label="Filter services" placeholder="Filter by domain or service"><button id="ad-update" type="button">Check V2Fly ↗</button></div>
+<div role="status"></div><div id="ad-list"></div></dialog></div>
+<p>Run on demand {{if $.LANRules}}on the latest 1,000 events{{else}}across this dataset{{end}}. Preview with Dry run, then Apply locally to save findings.</p>
+<form method="post" action="/rules" {{if $.LANRules}}data-live-policy="true"{{end}}>
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="dataset" value="{{$.Dataset}}">
+<textarea name="policy" aria-label="Privacy policy JSON" rows="10" maxlength="65536" spellcheck="false">{{$.Privacy}}</textarea>
+<button type="button" id="add-upload">＋ Upload threshold</button><div class="jump rule-actions"><button name="mode" value="preview">Dry run</button> <button name="mode" value="apply">Apply locally</button></div>
+<output aria-live="polite"></output></form></div>{{end}}{{if and $.Router $.Admin}}<section class="settings-block"><h3>↗ Local notifications</h3>
+<p>Send a minute summary of new or repeated inbox alerts to a private server. Choose the format your server expects. Only a count, severity and receipt ID leave the router. Delivery is best effort and stops at restart.</p>
+{{if $.Notifications}}<label>Delivery format <select id="notify-format"><option value="on">Webhook · JSON</option><option value="ntfy">Private ntfy topic</option></select></label><button id="notify-switch" data-token="{{$.CSRF}}" disabled>Checking…</button> <output id="notify-result" aria-live="polite"></output>
+{{else}}<p>Off · Set a private HTTPS destination in the router’s Wirehound configuration first.</p>{{end}}</section>{{end}}
+<div class="alert-options" id="deliveries"><h3>Delivery history</h3><p class="note">Outgoing alert notifications and retry attempts. Local findings stay on this dashboard unless a notification route is configured.</p>{{range $.Result.Deliveries}}<div class="row"><b>{{.Label}}</b><span>{{.Detail}}</span></div><code>{{.Link}}</code>{{else}}<p>No queued deliveries.</p>{{end}}</div>
+{{with $.PacketCoverage}}<p class="note">{{.}}</p>{{end}}</section>{{end}}
+
+<section class="settings-block"><h2 id="host-tools">⚙ Capabilities</h2><p class="note">These features are separate from plugins. This list shows what the device supports. Optional tools run only when needed. Live service labels use Wirehound’s own decoder.</p>
+{{with .Result}}<span id="feed-stats" data-last="{{$.LastTraffic}}" hidden></span>{{end}}
+{{if .MonitorInterface}}<article id="capture-detail"><h3>◉ Traffic visibility</h3><p>{{if .CaptureDetail}}{{.CaptureDetail}}{{else}}Waiting for capture readings.{{end}}</p>{{with .CounterDetail}}<p class="note">{{.}}</p>{{end}}</article>{{end}}
+<div class="capabilities">{{range $name,$status := .Features}}<div class="row" data-feature="{{$name}}"><span>
+{{if eq $name "decoder"}}Read details in a traffic file
+{{else if eq $name "delivery"}}Send alert notifications
+{{else if eq $name "dumpcap"}}Dumpcap · Record network traffic
+{{else if eq $name "eve"}}Import Suricata alerts (EVE)
+{{else if eq $name "netflow_v9"}}Receive router summaries (NetFlow v9)
+{{else if eq $name "offline"}}Use Wirehound without internet
+{{else if eq $name "packet_export"}}Save selected traffic to a file
+{{else if eq $name "pcap"}}Open PCAP traffic files
+{{else if eq $name "pcapng"}}Open PCAPNG traffic files
+{{else if eq $name "policy"}}Check your privacy rules
+{{else if eq $name "recorder"}}Keep traffic recordings
+{{else if eq $name "tshark"}}TShark · Read saved traffic
+{{else}}{{$name}}{{end}}</span><b>{{if eq $status "missing"}}Optional · not installed{{else if eq $status "opt-in"}}By request{{else if eq $status "unconfigured"}}Not set up{{else}}{{$status}}{{end}}</b></div>{{end}}</div>
+</section></section>{{end}}
+{{if and .Profile .Admin}}<section class="evidence" id="updates" data-csrf="{{.CSRF}}">
+<section class="settings-block" id="plugin-guide"><h2>▦ Plugin guide</h2>
+<p>Choose a plugin by what you want to know. Start with Applications for app names. You can use the dashboard without plugins.</p>
+<div class="settings-grid">
+<article data-guide="apps"><h3>Applications</h3><p>Which app is this? Matches website names to familiar apps using a list on this device.</p></article>
+<article data-guide="ndpi"><h3>nDPI</h3><p>Still seeing unknown connections? Checks small samples for recognisable patterns, even when a website name is missing.</p></article>
+<article data-guide="athar"><h3>Athar</h3><p>What software is a device running? Looks for clues in page titles and replies it can read. It cannot see inside encrypted pages.</p></article>
+<article data-guide="suricata"><h3>Suricata</h3><p>Does anything look suspicious? Checks traffic against security rules and flags matches for review. It never blocks traffic.</p></article>
+<article><h3>Pi-hole · Optional connection</h3><p>Already use Pi-hole? It can share website lookups to help name connections. Wirehound works without it.</p></article>
+</div>
+<p id="plugin-requirements">{{if .Router}}Use a matching offline package. Enabled plugins use extra memory. Start with Applications.{{else if .PluginCatalog}}In OPNsense use Services → Wirehound to choose the capture mode. Full capture can miss traffic on busy gateways.{{else}}Plugin controls appear when a supported monitor starts with a plugin catalog.{{end}}</p></section>
+<section class="settings-block" id="plugins" aria-labelledby="plugins-title">
+<div class="section-title"><h2 id="plugins-title">▣ Plugin manager</h2><span class="mode">Local packages</span></div>
+{{if .Router}}<p>Applications and Athar are included for offline installation. Import matching ARM64 files for nDPI or Suricata. RAM installations clear on reboot.</p>{{end}}<p>Install adds a plugin to this device. Enable starts it. Disable stops it and keeps its settings.</p>
+<div class="plugin-grid">
+{{range .Plugins}}
+<article class="plugin-card" id="module-{{.ID}}" data-plugin="{{.ID}}" data-active="{{.Enabled}}">
+<div class="plugin-heading">
+<svg width="40" height="40" viewBox="0 0 20 20" shape-rendering="crispEdges" aria-hidden="true" fill="currentColor">
+{{if eq .ID "suricata"}}<path d="M3 2h14v10h-2v3h-2v2h-2v2H9v-2H7v-2H5v-3H3z"/><path fill="#101923" d="M5 5h10v6h-2v3h-2v2H9v-2H7v-3H5z"/><path d="M6 8h2V7h4v1h2v2h-2v1H8v-1H6z"/><path fill="#101923" d="M9 8h2v2H9z"/>
+{{else if eq .ID "ndpi"}}<path d="M2 2h12v2h2v10h-2v2H4v-2H2zM5 5v8h8V5zM14 14h3v2h2v3h-3v-2h-2z" fill-rule="evenodd"/>{{else if eq .ID "apps"}}<path d="M2 2h7v7H2zm9 0h7v7h-7zM2 11h7v7H2zm9 0h7v7h-7z"/><path fill="#101923" d="M4 4h3v3H4zm9 9h3v3h-3z"/>{{else}}<path d="M7 1h6v2H7zM4 3h3v2H4zm9 0h3v2h-3zM2 5h2v8H2zm14 0h2v7h-2zM7 5h6v2H7zM5 7h2v7H5zm8 0h2v8h-2zM9 9h2v6H9zm-2 6h2v3H7zm4 0h2v4h-2zm4 0h2v2h-2zM3 14h2v2H3z"/>{{end}}
+</svg>
+<div><h3>{{.Name}}</h3><small>{{.Version}}</small></div></div>
+<p class="plugin-state">{{if and .Enabled (eq .ID "ndpi")}}Enabled{{else}}{{.State}}{{end}}</p>
+<p>{{.Description}}</p>
+{{if and .Enabled (eq .ID "ndpi")}}<details><summary>Sampling details</summary><p>One connection can have several samples. Skipped means Wirehound passed over a sample while busy. It does not mean your network lost traffic.</p><small>{{.State}}</small></details>{{end}}
+<div class="jump">
+{{if not .Installed}}
+{{if .Local}}<button data-action="install">Install</button>{{end}}
+<button data-action="file">Choose .whp…</button><input hidden type="file" accept=".whp">
+{{else if .Enabled}}<button data-action="disable">Disable</button>
+{{if eq .ID "suricata"}}<button data-action="rules">Manage rules</button>{{end}}
+{{else}}<button data-action="enable">Enable</button><button data-action="remove">Remove</button>{{end}}
+</div>
+</article>
+{{end}}
+{{range .MissingPlugins}}<article class="plugin-card" id="module-{{.ID}}" data-active="false">
+<div class="plugin-heading"><img src="/hound.svg" width="40" height="40" alt=""><h3>{{.Name}}</h3></div>
+<p class="plugin-state">{{.State}}</p><p>{{.Description}}</p></article>{{end}}
+</div>
+{{range .Plugins}}{{if and (eq .ID "apps") .Enabled}}
+<section class="settings-block" id="application-intelligence">
+<h2>Application Intelligence</h2>
+<p id="ai-summary">Reading offline catalog…</p>
+<p>Check which app a website belongs to, or give it your own label. Naming example.org also covers music.example.org unless you give it a separate label.</p>
+<form id="ai-editor">
+<label>Domain<input required id="ai-Domain" name="Domain" maxlength="253" placeholder="music.example.com" autocomplete="off"></label>
+<label>Application<input required id="ai-Service" name="Service" maxlength="64" placeholder="Music server"></label>
+<label>Category<input required id="ai-Category" name="Category" maxlength="40" placeholder="Music"></label>
+<label>Pixel icon<select id="ai-Icon" name="Icon"><option value="">Automatic</option></select></label>
+<button type="button" id="ai-test">Test domain</button><button>Save rule</button>
+</form>
+<p role="status" id="ai-feedback"></p>
+<div id="ai-rules"></div>
+
+<h3>Database &amp; local rules</h3>
+<div class="jump"><button id="ai-export">Export JSON</button><button type="button" id="ai-choose-import">Import JSON…</button><input type="file" id="ai-import" accept=".json" hidden><button id="ai-rollback" disabled>Roll back</button></div>
+<p id="ai-history"></p>
+<p>Community updates use the internet. Use a one-time check or enable weekly updates above. Provider and icon data ship with the executable.</p>
+<button id="ai-online">↗ Check GitHub once…</button>
+</section>
+{{end}}{{end}}
+<p role="status" id="plugin-feedback"></p>
+<dialog id="plugin-confirm" aria-labelledby="plugin-title">
+<h3 id="plugin-title"></h3><p id="plugin-prompt"></p><form method="dialog" class="jump"><button value="cancel" autofocus>Cancel</button><button value="apply" id="plugin-apply"></button></form>
+</dialog>
+</section>
+
+<section class="settings-block"><div class="section-title"><h2>↻ Internet updates</h2><span class="mode">Opt in per source</span></div>
+<p>Import a local file to stay offline. Enabling a schedule checks for updates now and when due. Publishers see your public IP. Traffic records stay here.</p>
+<div class="settings-grid" id="feed-plans">
+<article><h3><svg class="setting-icon" aria-hidden="true" viewBox="0 0 16 16" fill="currentColor"><path d="M1 1h6v6H1zM9 1h6v6H9zM1 9h6v6H1zM9 9h6v6H9z"/></svg>Application names</h3>
+<p>Helps name more apps and websites. Checks GitHub for the V2Fly list weekly.</p>
+<output id="weekly-result" aria-live="polite"></output><button id="weekly" disabled>Checking schedule…</button></article>
+<article><h3><svg class="setting-icon" aria-hidden="true" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M2 2h4V1h4v1h4v8h-2v2h-2v2H6v-2H4v-2H2zM5 5h6v4H9v2H7V9H5z"/></svg>IP reputation</h3>
+<p>Checks Spamhaus daily for internet addresses linked to abuse.</p>
+<output id="daily-result" aria-live="polite"></output><button id="daily" disabled>Checking schedule…</button></article>
+<article><h3><svg class="setting-icon" aria-hidden="true" viewBox="0 0 16 16" fill="currentColor"><path d="M2 1h12v3H2zM2 6h12v3H2zM2 11h8v3H2z"/></svg>Packet signatures</h3>
+<p>Checks your trusted source daily for new ways to recognise suspicious traffic.</p>
+{{if .PacketRuleStatus}}<output id="rule-publisher">Checking publisher…</output><button id="rule-daily" hidden></button>{{else}}<output>Off · Requires packet inspection and a trusted signing key.</output>{{end}}</article>
+</div>
+</section>
+<section class="settings-block" id="detection-data"><div class="section-title"><h2>▤ Detection data</h2><span class="mode">Offline by default</span></div>
+<div class="settings-grid detection-tiles">{{with .Directory}}<article id="directory"><h3>Signed intelligence directory</h3>
+<p>Helps identify devices, their makers and where connections go. Changes apply to new traffic.</p>
+{{if .Configured}}
+<p id="dir-version">{{.Version}}</p><div class="jump"><button id="dir-open">Import signed file</button><input type="file" id="dir-file" hidden>
+{{if .URL}}<button id="dir-online">Review internet download…</button>{{end}}
+<button id="dir-back" {{if not .Rollback}}disabled{{end}}>Restore previous…</button></div>
+<p id="dir-status" role="status"></p><ol id="dir-history">{{range .History}}<li>{{.}}</li>{{end}}</ol>
+<dialog id="dir-confirm" aria-labelledby="dir-title"><h3 id="dir-title"></h3><p id="dir-text"></p><code id="dir-site">{{.URL}}</code>
+<form method="dialog" class="jump"><button value="cancel" autofocus>Cancel</button><button value="apply" id="dir-apply"></button></form></dialog>
+{{else}}<p class="note">No trusted publisher configured. Add a public key in updates.json to enable signed imports. Internet updates stay disabled without a fixed HTTPS source.</p>{{end}}</article>{{end}}
+<article class="feed-card"><h3>Spamhaus Project · DROP IPv4</h3>
+<p id="copy-status">{{.FeedStatus}}</p>
+<p>Compares recent connections with a list of networks linked to abuse. Review matches in Alerts. Wirehound never blocks traffic.</p>
+<div class="jump"><button id="choose-copy">Import offline file</button><input type="file" id="local-copy" hidden accept=".json,application/json">
+<button id="review-download">Review internet update…</button></div>
+<p role="status" id="update-status">Offline imports accept the original JSON file up to 2 MiB.</p>
+<dialog id="internet" aria-labelledby="consent-title">
+<h2 id="consent-title">Allow internet access once?</h2>
+<p>Wirehound will contact this address over HTTPS and replace the local list after validation.</p><code>{{.FeedURL}}</code>
+<p>DNS may reveal the hostname. Spamhaus can see your public IP and a Wirehound request. No traffic records, device names or local addresses are uploaded.</p>
+<p>For manual updates, wait at least one hour between downloads.</p>
+<form method="dialog" class="jump"><button autofocus value="cancel">Stay offline</button><button value="allow">Download once</button></form>
+</dialog>
+</article>{{if or (not .Plugins) .PacketRuleStatus}}<article><h3 id="plugin-rules">Suricata packet rules</h3>
+{{if .PacketRuleStatus}}
+<p id="packet-status">{{.PacketRuleStatus}}</p>
+{{if .PrivateEngine}}
+<p>These rules tell Wirehound’s own Suricata what to flag. They do not change rules on a separate service or block traffic.</p>
+<p>Import a trusted file to replace the rules. All rules must load before the switch. Removing them stops these checks until you add rules again.</p><details><summary>File and inspection limits</summary><p>Up to 20,000 rules in 8 MiB. Inspects complete frames up to 16 KiB. Changing rules resets tracking for current connections.</p></details>
+{{else}}<p>Upload a trusted local .rules file to replace the active list. Up to 256 single-line alert rules, 256 KiB total. Wirehound checks packets and bounded TCP streams in memory and reports matches under Security alerts.</p>
+<details><summary>Supported checks and limits</summary><p>Supported conditions include network addresses, ports, ICMP type and code, up to eight content conditions, bounded TCP reassembly, HTTP request and response fields, DNS questions and selected decoder events. Alerts only. Incomplete packets and frames with IP data beyond the 2,048-byte capture limit are skipped.</p></details>
+{{end}}<div class="jump"><button id="choose-rules" data-limit="{{if .PrivateEngine}}8388608{{else}}262144{{end}}">Import local rules</button><input type="file" id="packet-file" hidden accept=".rules,.txt">
+<button id="read-rules">Edit current rules</button><button id="disable-rules">Remove rules…</button><a href="#feed-plans">Update schedule →</a></div>
+<div id="rule-editor" hidden>
+<div class="jump"><input type="search" placeholder="Message or SID" aria-label="Find a signature" id="find-rule"><button id="next-rule">Find next</button><button id="copy-rules">Save a copy</button></div>
+<output id="rule-match" aria-live="polite"></output><label>Active rules · comment out a line with # to disable it<textarea rows="14" id="rule-text" spellcheck="false"></textarea></label><button id="review-rules">Review changes</button></div><p id="packet-feedback" role="status">Manual imports are offline. Unsupported rules leave your current list intact.</p>
+<dialog id="packet-confirm" aria-labelledby="packet-title"><h2 id="packet-title">Change active rules?</h2><p id="packet-prompt"></p>
+<form method="dialog" class="jump"><button value="cancel" autofocus>Cancel</button><button id="packet-apply" value="apply">Apply</button></form></dialog>
+{{else}}<p>Live matching requires the direct Wirehound monitor with packet rules enabled. NetFlow lacks packet contents. Imported EVE alerts remain available.</p>{{end}}
+</article>{{end}}<article><h3>Athar · HTTP fingerprints</h3>
+<p>Signed directories can include passive Athar YAML rules for local HTTP responses. Matches include the author and confidence. Active probes, encrypted content and incomplete bodies are not evaluated. NetFlow alone cannot supply this evidence.</p>
+</article></div></section></section>{{end}}
+</main>{{if not .Login}}<dialog id="endpoint-card" aria-labelledby="endpoint-title"><div class="section-title"><h2 id="endpoint-title">Endpoint intelligence</h2><form method="dialog"><button aria-label="Close endpoint">×</button></form></div><div id="endpoint-body" class="report-scroll"></div></dialog>{{end}}</body></html>
+
+{{define "rankings"}}{{with .Result}}{{range $group := .Rankings}}
+<div class="pane" data-total="{{$.Result.Total}}" data-download="{{$.Result.Download}}" data-upload="{{$.Result.Upload}}" id="{{if eq .Title "Remote peers"}}Peers{{else}}{{.Title}}{{end}}"><h3>{{.Title}}</h3>
+{{range .Rows}}<div class="row rank" data-size="{{.Total}}" data-up="{{.Upload}}" data-down="{{.Download}}">
+{{if and (eq $group.Title "Locations") (ne .Name "Other")}}<a class="country" href="#flows?country={{.Name}}">{{.Name}}</a>{{else}}{{if and $.Inspect (eq $group.Title "Devices") (ne .Name "Other")}}<a href="{{$.Link "device" .Name}}#evidence">{{.Name}}</a>{{else if and (eq $group.Title "Remote peers") (ne .Name "Other")}}<a href="{{$.Link "q" .Name}}#investigate">{{.Name}}<small>{{index $.Result.PeerLabels .Name}}</small></a>{{else}}<b>{{.Name}}</b>{{end}}{{end}}
+<span>↓ {{number .Download}} B &nbsp; ↑ {{number .Upload}} B</span><b>{{number .Total}} B</b>
+<svg viewBox="0 0 1000 8" preserveAspectRatio="none" aria-hidden="true"><rect width="{{split .Total $.Result.Total}}" height="8" fill="#ae9aff"/><rect width="{{split .Download $.Result.Total}}" height="8" fill="#5ce1bd"/></svg></div>{{else}}<p>No Internet contributions in range.</p>{{end}}
+</div>{{end}}{{end}}{{end}}
+{{define "inbox"}}{{with .Result}}
+<div class="pane" id="signatures"><h3>Security &amp; device changes <b>{{len .Alerts}}</b></h3>
+{{range $i,$a := .Alerts}}<article class="alert-event"><span aria-hidden="true">{{if $.Archive}}✓{{else}}!{{end}}</span><div><strong>{{.Label}}</strong><p class="alert-short">{{if $.Result.Reviews}}{{or (index $.Result.Reviews $i).Brief .Detail}}{{else}}{{.Detail}}{{end}}</p>
+{{if $.Result.Reviews}}{{$r := index $.Result.Reviews $i}}
+{{if $r.Country}}{{with $r.Estimate}}<div class="app-estimate" data-confidence="{{.Confidence}}"><b>Latest · {{.Name}}</b> <em>{{.Confidence}} confidence</em><p>{{.Reason}}</p><div data-associate="{{$r.Peer}}" data-service="{{.Name}}"></div></div>{{else}}<p class="app-unknown">Latest · Too little evidence to identify an app</p><div data-associate="{{$r.Peer}}"></div>{{end}}<button type="button" data-country-events="{{$r.Country}}" data-dataset="{{$.Dataset}}">View occurrences →</button>{{else}}
+{{with $r.RelatedRules}}<details class="incident-signals"><summary>↔ {{len .}} other {{if eq (len .) 1}}rule{{else}}rules{{end}} · same endpoints within 10 min</summary>
+<ul>{{range .}}<li>{{.}}</li>{{end}}</ul><small>These events may be related. Review each alert separately.</small></details>{{end}}
+<b class="alert-level" data-related="{{$r.Related}}" data-priority="{{$r.Priority}}">{{$r.Priority}}</b>
+{{with $r.Estimate}}<div class="app-estimate" data-confidence="{{.Confidence}}"><b>{{.Name}}</b> <em>{{.Confidence}} confidence</em><p>{{.Reason}}</p><div data-associate="{{$r.Peer}}" data-service="{{.Name}}"></div></div>{{else}}<div data-associate="{{$r.Peer}}"></div>{{end}}
+<small>{{if ne $r.State "open"}}{{if eq $r.State "archived"}}Cleared{{else}}Acknowledged{{end}}{{end}}</small>{{with $r.Hint}}<p class="alert-meta">{{.}}</p>{{end}}{{end}}
+<form method="post" action="/action" class="jump">
+{{with index $.Result.AlertKeys $i}}<button type="button" data-alert="{{.}}" data-dataset="{{$.Dataset}}">Investigate</button>{{end}}
+{{if $.Admin}}<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="kind" value="signature"><input type="hidden" name="version" value="{{$r.Version}}"><input type="hidden" name="id" value="{{$r.ID}}"><input type="hidden" name="dataset" value="{{$.Dataset}}">
+{{if eq $r.State "open"}}<button name="state" value="acknowledged">Acknowledge</button><button name="state" value="archived">Clear</button>{{else}}<button name="state" value="open">Reopen</button>{{end}}{{end}}</form>{{end}}
+</div></article>{{else}}<p class="alert-empty">{{if $.Archive}}No reviewed events on this page.{{else}}No open security or device alerts.{{end}}</p>{{end}}</div>
+<div class="pane" id="findings"><h3>Privacy findings <b>{{len .Findings}}</b></h3>
+{{range .Findings}}<div class="finding"><b>{{.Label}}</b><p>{{.Detail}}</p>{{if $.Admin}}<form method="post" action="/action" class="jump">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.Link}}"><input type="hidden" name="dataset" value="{{$.Dataset}}">
+{{if $.Archive}}<button name="state" value="open">Reopen</button>{{else}}<button name="state" value="acknowledged">Acknowledge</button><button name="state" value="suppressed">Mute 1h</button><button name="state" value="resolved">Resolve</button><button name="state" value="archived">Clear</button>{{end}}</form>{{end}}</div>{{else}}<p>No {{if $.Archive}}reviewed{{else}}open{{end}} privacy findings.</p>{{end}}</div>
+<div class="jump">{{if $.Offset}}<button data-inbox-step="-1">← Newer</button>{{end}}{{if or (eq (len .Alerts) 100) (eq (len .Findings) 100)}}<button data-inbox-step="1">Older →</button>{{end}}</div>
+{{end}}{{end}}
+
+{{define "investigation"}}{{with .Result}}<div class="pane" id="transfers"><h3>Recent transfers</h3><p class="note">Latest 100 · Possible = one name seen for the same endpoints that minute. Network = address owner only.</p>{{range $i,$item := .Activity}}<div class="row" {{if lt $i (len $.Result.Trace)}}{{with index $.Result.Trace $i}}data-scope="{{.Scope}}" data-at="{{.At}}" data-client-name="{{$.TraceName .Scope .Client}}"{{end}}{{end}}><a href="{{$.Link "q" .Link}}#investigate">{{.Label}}</a><span>{{.Detail}}</span></div>{{else}}<p>No matching transfers.</p>{{end}}</div>
+<div class="pane" id="attribution"><h3>Attribution evidence</h3><p class="note">Up to 512 recent transfers plus matched imports. DNS is inferred. HTTP Host and SNI are observed.</p>{{range .Proof}}<div class="row"><b>{{.Label}}</b><span>{{.Detail}}</span></div>{{else}}<p>No named service, website or imported match in these observations. Try a wider range. Encrypted traffic may hide names.</p>{{end}}</div>{{end}}{{end}}

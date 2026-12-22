@@ -1,0 +1,26 @@
+{
+  "local_cidrs": [
+    "192.168.1.0/24"
+  ],
+  "dataset_id": "demo",
+  "upload_bytes_after_each_row": [
+    600,
+    1000,
+    1000,
+    1000,
+    1500,
+    1500
+  ],
+  "download_bytes_after_each_row": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    4000
+  ],
+  "settled_total_bytes": 5500,
+  "after_full_replay_bytes": 5500,
+  "unknown_domain_bytes": 5500,
+  "unlocated_bytes": 5500
+}

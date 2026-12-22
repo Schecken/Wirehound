@@ -1,0 +1,34 @@
+{
+ "name": "os-wirehound",
+ "version": "1.0.0.r12_59",
+ "origin": "net-mgmt/os-wirehound",
+ "maintainer": "local@localhost",
+ "www": "https://localhost/",
+ "comment": "Standalone Wirehound monitoring service",
+ "desc": "Local installation and service controls for the Wirehound Heavy profile.",
+ "prefix": "/usr/local",
+ "files": {
+  "/usr/local/etc/rc.syshook.d/start/50-wirehound": "-",
+  "/usr/local/etc/rc.syshook.d/stop/50-wirehound": "-",
+  "/usr/local/sbin/wirehound": "-",
+  "/usr/local/etc/wirehound-heavy.toml": "-",
+  "/usr/local/etc/rc.d/wirehound": "-",
+  "/usr/local/etc/inc/plugins.inc.d/wirehound.inc": "-",
+  "/usr/local/opnsense/service/conf/actions.d/actions_wirehound.conf": "-",
+  "/usr/local/share/wirehound/THIRD_PARTY_NOTICES.txt": "-",
+  "/usr/local/www/services_wirehound.php": "-",
+  "/usr/local/opnsense/scripts/Wirehound/settings.inc": "-",
+  "/usr/local/opnsense/scripts/Wirehound/apply.php": "-",
+  "/usr/local/opnsense/mvc/app/models/OPNsense/Wirehound/Menu/Menu.xml": "-",
+  "/usr/local/opnsense/mvc/app/models/OPNsense/Wirehound/ACL/ACL.xml": "-",
+  "/usr/local/share/wirehound/plugins/suricata.whp": "-",
+  "/usr/local/share/wirehound/plugins/ndpi.whp": "-",
+  "/usr/local/share/wirehound/plugins/apps.whp": "-",
+  "/usr/local/share/wirehound/plugins/athar.whp": "-"
+ },
+ "scripts": {
+  "post-install": "set -e\npw groupshow wirehound >/dev/null 2>&1 || pw groupadd wirehound\npw usershow wirehound >/dev/null 2>&1 || pw useradd wirehound -g wirehound -d /var/db/wirehound -s /usr/sbin/nologin -w no\ntest \"$(id -u wirehound)\" -gt 0\ntest \"$(id -g wirehound)\" -gt 0\ninstall -d -o wirehound -g \"$(id -g wirehound)\" -m 700 /var/db/wirehound\nif [ -x /usr/local/etc/rc.d/configd ]; then /usr/local/etc/rc.d/configd restart; fi\nif [ -x /usr/local/etc/rc.configure_plugins ]; then /usr/local/etc/rc.configure_plugins POST_INSTALL; fi",
+  "pre-deinstall": "/usr/local/etc/rc.d/wirehound stop",
+  "post-deinstall": "set -e\nif [ -x /usr/local/etc/rc.d/configd ]; then /usr/local/etc/rc.d/configd restart; fi\nif [ -x /usr/local/etc/rc.configure_plugins ]; then /usr/local/etc/rc.configure_plugins POST_DEINSTALL; fi"
+ }
+}

@@ -1,0 +1,5 @@
+{"Kind":"lease","Scope":"lan","Client":"192.168.1.20","Start":"2026-01-01T00:00:00Z","Stop":"2026-01-02T00:00:00Z","Label":"Test TV","Method":"synthetic lease","Confidence":100}
+{"Kind":"tag","Scope":"lan","Client":"192.168.1.20","Start":"2026-01-01T00:00:00Z","Stop":"2026-01-02T00:00:00Z","Label":"local-only","Method":"synthetic policy","Confidence":100}
+{"Kind":"dns","Scope":"lan","Client":"192.168.1.20","Peer":"198.51.100.7","Start":"2026-01-01T00:00:00Z","TTL":600,"Label":"media.test","Method":"synthetic client DNS","Confidence":90}
+{"Kind":"service","Scope":"lan","Peer":"198.51.100.7","Start":"2026-01-01T00:00:00Z","Stop":"2026-01-02T00:00:00Z","Label":"Streaming","Method":"synthetic classifier","Confidence":85}
+{"Kind":"category","Scope":"lan","Peer":"198.51.100.7","Start":"2026-01-01T00:00:00Z","Stop":"2026-01-02T00:00:00Z","Label":"Media","Method":"synthetic classifier","Confidence":85}

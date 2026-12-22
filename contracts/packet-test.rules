@@ -1,0 +1,6 @@
+# Synthetic acceptance rules. Not a protection feed.
+alert udp $HOME_NET 50500 -> $EXTERNAL_NET 50501 (msg:"Synthetic outbound UDP"; content:"Wire|68 6f|und"; nocase; sid:9900001; rev:2; priority:2;)
+alert udp $EXTERNAL_NET 50501 -> $HOME_NET 50500 (msg:"Synthetic inbound UDP"; content:"WIREHOUND"; nocase; offset:12; depth:9; sid:9900002; rev:1;)
+alert tcp any any <> any any (msg:"Synthetic packet"; flow:no_stream; content:"Wirehound"; startswith; sid:9900003; rev:1;)
+alert udp any any -> any any (msg:"Synthetic negative"; content:"never in fixture"; sid:9900004; rev:1;)
+alert udp any any -> any any (msg:"Synthetic exact size"; dsize:20; sid:9900005; rev:1;)

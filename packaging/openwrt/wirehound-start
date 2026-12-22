@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+umask 077
+run=/tmp/wirehound-run
+mkdir -m 700 "$run" 2>/dev/null || {
+	[ -d "$run" ] && [ ! -L "$run" ] || exit 1
+	ls -nd "$run" | awk '$1 == "drwx------" && $3 == "0" {ok=1} END {exit !ok}' || exit 1
+}
+if [ "${WIREHOUND_LAN_MODE:-}" = password ]; then
+ WIREHOUND_VERIFIER=$(uci -q get wirehound.main.verifier) || exit 1
+ export WIREHOUND_VERIFIER
+fi
+WIREHOUND_WEBHOOK=$(uci -q get wirehound.main.webhook || :)
+export WIREHOUND_WEBHOOK
+exec /usr/bin/wirehound "$@" >"$run/access"

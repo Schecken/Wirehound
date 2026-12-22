@@ -1,0 +1,97 @@
+#!/bin/sh
+# PROVIDE: wirehound
+# REQUIRE: NETWORKING LOGIN
+# KEYWORD: shutdown
+set -eu
+umask 077
+run=/var/run/wirehound
+pidfile=$run/service.pid
+config=/usr/local/etc/wirehound.lan
+binary=/usr/local/sbin/wirehound
+running() {
+    [ -s "$pidfile" ] && /usr/bin/pgrep -F "$pidfile" -L -x daemon >/dev/null 2>&1
+}
+start_service() {
+    if running; then echo "Wirehound already running"; return 0; fi
+    if [ ! -f "$config" ]; then echo "Configure the LAN interface and prefix first" >&2; return 1; fi
+    read -r iface prefix extra < "$config"
+    [ -n "$iface" ] && [ -n "$prefix" ] && [ -z "$extra" ] || return 1
+    case "$iface" in *[!a-zA-Z0-9_.-]*) return 1;; esac
+    port=8787
+    inspect=1
+    if [ -f /usr/local/etc/wirehound.options ]; then
+        read -r port inspect more </usr/local/etc/wirehound.options
+        [ -z "$more" ] || return 1
+    fi
+    case "$port" in ''|0*|*[!0-9]*|??????*) return 1;; esac
+    [ "$port" -ge 1024 ] && [ "$port" -le 65535 ] || return 1
+    case "$inspect" in
+        3) set -- --apps-ndpi --plugin-dir /usr/local/share/wirehound/plugins ;;
+        2) set -- --apps-only --plugin-dir /usr/local/share/wirehound/plugins ;;
+        1) set -- --plugin-dir /usr/local/share/wirehound/plugins ;;
+        0) set -- ;;
+        *) return 1 ;;
+    esac
+    install -d -o root -g wheel -m 700 "$run"
+    : > "$run/access.txt"
+    if [ -f /usr/local/etc/wirehound.eve ]; then set -- "$@" --eve-syslog-port 5514; fi
+    unset WIREHOUND_HTTPS_LAN WIREHOUND_LAN_MODE WIREHOUND_VERIFIER WIREHOUND_VERIFIER_FILE
+    if [ -f /usr/local/etc/wirehound.web ]; then
+        read -r mode </usr/local/etc/wirehound.web || return 1
+        case "$mode" in https|viewer|http|password) export WIREHOUND_LAN_MODE="$mode" ;; *) return 1 ;; esac
+    fi
+    if [ "${WIREHOUND_LAN_MODE:-}" = password ]; then
+        export WIREHOUND_VERIFIER_FILE=/usr/local/etc/wirehound.verifier
+    fi
+    if [ -f /usr/local/etc/wirehound-https/address ]; then
+        read -r addr extra < /usr/local/etc/wirehound-https/address
+        [ -n "$addr" ] && [ -z "$extra" ] || return 1
+        ifconfig "$iface" inet | awk -v ip="${addr%/*}" '$1=="inet" && $2==ip { ok=1 } END { exit !ok }' || return 1
+        if [ "${WIREHOUND_LAN_MODE:-}" = viewer ]; then
+            key=/usr/local/etc/wirehound-https/grant.key
+            openssl rand -hex 32 >"$key.new"
+            chgrp "$(id -g wirehound)" "$key.new"
+            chmod 640 "$key.new"
+            mv "$key.new" "$key"
+        fi
+        export WIREHOUND_HTTPS_LAN="$addr"
+    fi
+    if [ -f /usr/local/etc/wirehound.guest ]; then
+        read -r secondary cidr extra </usr/local/etc/wirehound.guest || return 1
+        case "$secondary" in ''|*[!a-zA-Z0-9_.-]*) return 1 ;; esac
+        [ -z "$extra" ] && [ -n "$cidr" ] || return 1
+        ifconfig "$secondary" inet | awk -v ip="${cidr%/*}" '$1=="inet" && $2==ip { ok=1 } END { exit !ok }' || return 1
+        set -- "$@" --guest-interface "$secondary" --guest-cidr "$cidr"
+    fi
+    export TMPDIR=/tmp
+    export GOMEMLIMIT=192MiB GOMAXPROCS=2
+    /usr/sbin/daemon -f -P "$pidfile" -o "$run/access.txt" "$binary" monitor \
+        "$@" --listen "127.0.0.1:$port" --interface "$iface" --uid "$(id -u wirehound)" --gid "$(id -g wirehound)" \
+        --local-cidr "$prefix" --dataset live --scope lan \
+        --data-dir /var/db/wirehound --config /usr/local/etc/wirehound-heavy.toml
+    for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+        sleep 1
+        running || break
+        if grep -Fq "Open http://127.0.0.1:$port/" "$run/access.txt"; then return 0; fi
+    done
+    echo "Startup failed. Check the private service output." >&2
+    stop_service
+    return 1
+}
+stop_service() {
+    if ! running; then return 0; fi
+    /usr/bin/pkill -TERM -F "$pidfile" -L -x daemon
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        sleep 1
+        if ! running; then : > "$run/access.txt"; return 0; fi
+    done
+    return 1
+}
+case "${1:-}" in
+    start|onestart) start_service ;;
+    stop|onestop) stop_service ;;
+    restart|onerestart) stop_service; start_service ;;
+    report) if running; then echo "Wirehound running"; else echo "Wirehound stopped"; fi ;;
+    status|onestatus) if running; then echo "Wirehound running"; else echo "Wirehound stopped"; exit 1; fi ;;
+    *) echo "Usage: wirehound start|stop|restart|status" >&2; exit 64 ;;
+esac

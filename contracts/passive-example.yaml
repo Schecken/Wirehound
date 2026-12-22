@@ -1,0 +1,33 @@
+title: Example display on the fixture network
+id: 54bc9aff-c91b-439c-8baf-874aec7ff3e4
+status: test
+author: Wirehound fixtures
+target:
+  protocol: http
+  tls: none
+detection:
+  selection_title:
+    http.title|contains: 'Kitchen & Display'
+  selection_headers:
+    http.status_code: 200
+    http.headers.server|startswith: Sample
+  exclude:
+    http.headers.x-preview: enabled
+  condition: all of selection_* and not exclude
+identifies:
+  product: Sample Display
+  category: display
+confidence: medium
+tests:
+  - name: expected response
+    response:
+      http.title: Kitchen & Display
+      http.status_code: 200
+      http.headers.server: Sample/1
+    expect: match
+  - name: unrelated response
+    response:
+      http.title: Display
+      http.status_code: 200
+      http.headers.server: Sample/1
+    expect: no_match

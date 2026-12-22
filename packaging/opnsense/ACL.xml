@@ -1,0 +1,8 @@
+<acl>
+    <page-services-wirehound>
+        <name>Services: Wirehound</name>
+        <patterns>
+            <pattern>services_wirehound.php</pattern>
+        </patterns>
+    </page-services-wirehound>
+</acl>

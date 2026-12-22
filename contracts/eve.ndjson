@@ -1,0 +1,1 @@
+{"timestamp":"2026-01-01T00:00:04Z","event_type":"alert","src_ip":"192.168.1.20","dest_ip":"198.51.100.7","alert":{"signature_id":900001,"rev":2,"severity":3,"signature":"Synthetic test notification","action":"allowed"},"verdict":{"action":"alert"}}

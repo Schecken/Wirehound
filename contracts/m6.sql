@@ -1,0 +1,7 @@
+BEGIN IMMEDIATE;
+ALTER TABLE signature ADD COLUMN hits INTEGER NOT NULL DEFAULT 1 CHECK(typeof(hits)='integer' AND hits>0);
+ALTER TABLE signature ADD COLUMN first_ns INTEGER;
+ALTER TABLE signature ADD COLUMN transport TEXT NOT NULL DEFAULT '';
+ALTER TABLE signature ADD COLUMN service_port INTEGER;
+PRAGMA user_version=6;
+COMMIT;

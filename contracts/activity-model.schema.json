@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Wirehound Learn offline model",
+  "description": "Maximum 32768 bytes. Leaves must have strictly increasing shapes and at least 90% correct checks. Total checked cannot exceed Validation. Total support cannot exceed Examples minus Validation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["Version", "Examples", "Validation", "Leaves"],
+  "properties": {
+    "Version": {"const": 1},
+    "Examples": {"type": "integer", "minimum": 1, "maximum": 50000},
+    "Validation": {"type": "integer", "minimum": 1, "maximum": 50000},
+    "Leaves": {
+      "type": "array", "minItems": 1, "maxItems": 200,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["Shape", "Category", "Support", "Checked", "Correct"],
+        "properties": {
+          "Shape": {"type": "integer", "minimum": 1, "maximum": 200},
+          "Category": {"enum": ["Streaming","Music","Gaming","Storage","Messaging","Social","Updates","Meetings","Email","Development","AI","Browsing","Smart home"]},
+          "Support": {"type": "integer", "minimum": 6, "maximum": 50000},
+          "Checked": {"type": "integer", "minimum": 3, "maximum": 50000},
+          "Correct": {"type": "integer", "minimum": 3, "maximum": 50000}
+        }
+      }
+    }
+  }
+}

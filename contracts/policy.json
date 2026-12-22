@@ -1,0 +1,11 @@
+{
+  "Rules": [
+    {"ID":"local-tv","Revision":1,"Enabled":true,"Kind":"local-only","Severity":4,"WindowMinutes":10,"CooldownMinutes":60,"Routes":["priority","daily"]},
+    {"ID":"eve","Revision":1,"Enabled":true,"Kind":"signature","Severity":3,"WindowMinutes":10,"CooldownMinutes":60},
+    {"ID":"tracker","Revision":1,"Enabled":true,"Kind":"tracker","Value":"metrics.test","Severity":2,"WindowMinutes":10,"CooldownMinutes":60}
+  ],
+  "Routes": [
+    {"ID":"priority","Channel":"webhook","Mode":"immediate","Zone":"Australia/Sydney","URL":"https://example.invalid/notify"},
+    {"ID":"daily","Channel":"matrix","Mode":"digest","Zone":"Australia/Sydney","QuietStart":22,"QuietEnd":7,"URL":"https://example.invalid/_matrix/client/v3/rooms/room/send/m.room.message","TokenEnv":"WIREHOUND_MATRIX_TOKEN"}
+  ]
+}

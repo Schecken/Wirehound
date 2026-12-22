@@ -1,0 +1,12 @@
+BEGIN IMMEDIATE;
+CREATE TABLE policy_revision(dataset TEXT,rule TEXT,revision INTEGER,body TEXT NOT NULL,PRIMARY KEY(dataset,rule,revision)) WITHOUT ROWID;
+CREATE TABLE evaluation(dataset TEXT,rule TEXT,revision INTEGER,event TEXT,finding TEXT,proof TEXT,PRIMARY KEY(dataset,rule,revision,event)) WITHOUT ROWID;
+CREATE TABLE finding(id TEXT PRIMARY KEY,dataset TEXT,group_key TEXT,rule TEXT,revision INTEGER,kind TEXT,severity INTEGER,device TEXT,peer TEXT,reason TEXT,first_ns INTEGER,last_ns INTEGER,hits INTEGER,state TEXT,until_ns INTEGER);
+CREATE INDEX finding_group ON finding(dataset,group_key,first_ns);
+CREATE TABLE recovery(finding TEXT,route TEXT,PRIMARY KEY(finding,route)) WITHOUT ROWID;
+CREATE TABLE action(finding TEXT,at INTEGER,state TEXT,until_ns INTEGER);
+CREATE TABLE outbox(id TEXT PRIMARY KEY,dataset TEXT,finding TEXT,route TEXT,mode TEXT,group_key TEXT,created INTEGER,due INTEGER,count INTEGER,state TEXT,tries INTEGER,lease INTEGER,last_error TEXT);
+CREATE INDEX pending ON outbox(state,due);
+CREATE INDEX cooldown ON outbox(dataset,route,group_key,created);
+PRAGMA user_version=5;
+COMMIT;

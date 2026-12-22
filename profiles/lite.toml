@@ -1,0 +1,21 @@
+# Proposed Wirehound v1 preset. Bind telemetry only after selecting sources.
+profile = "lite"
+[server]
+listen = "127.0.0.1:8080"
+refresh_seconds = 15
+[limits]
+core_rss_target_mib = 64
+queue_records = 512
+queue_mib = 2
+decoder_jobs = 0
+[history]
+metadata_mib = 128
+detail_hours = 6
+summary_days = 7
+alert_days = 7
+finest_rollup_minutes = 60
+[recording]
+enabled = false
+ring_mib = 0
+[delivery]
+enabled = false

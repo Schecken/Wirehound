@@ -1,0 +1,18 @@
+BEGIN IMMEDIATE;
+ALTER TABLE contribution ADD COLUMN proto TEXT NOT NULL DEFAULT 'Unknown';
+ALTER TABLE contribution ADD COLUMN port INTEGER;
+ALTER TABLE contribution ADD COLUMN identity TEXT NOT NULL DEFAULT '';
+ALTER TABLE contribution ADD COLUMN fingerprint TEXT NOT NULL DEFAULT '';
+ALTER TABLE contribution ADD COLUMN domain TEXT NOT NULL DEFAULT 'Unknown';
+ALTER TABLE contribution ADD COLUMN service TEXT NOT NULL DEFAULT 'Unknown';
+ALTER TABLE contribution ADD COLUMN category TEXT NOT NULL DEFAULT 'Unknown';
+ALTER TABLE contribution ADD COLUMN country TEXT NOT NULL DEFAULT 'Unlocated';
+ALTER TABLE contribution ADD COLUMN tag TEXT NOT NULL DEFAULT '';
+CREATE TABLE evidence(dataset TEXT,kind TEXT,scope TEXT,client TEXT,peer TEXT,start INTEGER,stop INTEGER,label TEXT,method TEXT,confidence INTEGER,PRIMARY KEY(dataset,kind,scope,client,peer,start,stop,label,method)) WITHOUT ROWID;
+CREATE INDEX evidence_time ON evidence(dataset,scope,kind,start,stop);
+CREATE TABLE live(dataset TEXT PRIMARY KEY REFERENCES dataset(id),scope TEXT NOT NULL);
+CREATE TABLE feed(dataset TEXT PRIMARY KEY,stats TEXT);
+CREATE TABLE signature(dataset TEXT,id TEXT,at INTEGER,scope TEXT,src TEXT,dst TEXT,rule INTEGER,revision INTEGER,title TEXT,severity INTEGER,action TEXT,verdict TEXT,PRIMARY KEY(dataset,id)) WITHOUT ROWID;
+CREATE INDEX signature_time ON signature(dataset,at);
+PRAGMA user_version=3;
+COMMIT;

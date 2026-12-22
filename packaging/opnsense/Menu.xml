@@ -1,0 +1,5 @@
+<menu>
+    <Services>
+        <Wirehound VisibleName="Wirehound" url="/services_wirehound.php" cssClass="fa fa-paw fa-fw"/>
+    </Services>
+</menu>

@@ -1,0 +1,12 @@
+{
+  "Version": 1,
+  "Published": "2026-01-01T00:00:00Z",
+  "Networks": {
+    "198.51.100.0/24": {"Country":"AU","ASN":"AS64500","Reputation":"Training network"},
+    "2001:db8::/32": {"Country":"DE","ASN":"AS64501"}
+  },
+  "Domains": {"video.test":{"Service":"Screen","Category":"Video"}},
+  "Vendors": {"00:11:22":"Example manufacturer"},
+  "Devices": {"00:11:22:33:44:55":{"Name":"Living room","Category":"Display"}},
+  "Titles": {"example display":"Display web console"}
+}

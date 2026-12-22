@@ -1,0 +1,4560 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Wirehound local API",
+    "description":"Shared LAN modes allow dashboard configuration on the live collector without a user session. Configuration writes still require the matching Origin and action-specific CSRF token or custom headers. Service permissions and plugin availability still apply.",
+    "version": "1.0.0-rc.12"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "security": [
+    {
+      "localSession": []
+    },
+    {
+      "lanSession": []
+    }
+  ],
+  "paths": {
+      "/archive": {
+        "get": {
+          "summary": "List daily reports or read a saved UTC date",
+          "parameters": [
+            {
+              "name": "X-Wirehound-CSRF",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Wirehound-Day",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "date"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Local report settings and available UTC dates",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ArchiveInfo"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid date or settings"
+            },
+            "403": {
+              "description": "Unsupported monitor or permission denied"
+            },
+            "409": {
+              "description": "Saved day or storage unavailable"
+            },
+            "429": {
+              "description": "Busy"
+            }
+          }
+        },
+        "post": {
+          "summary": "Save daily reports for this many days. Zero pauses saving and preserves existing files.",
+          "parameters": [
+            {
+              "name": "X-Wirehound-CSRF",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "Origin",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "X-Wirehound-Days",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3650
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Local report settings and available UTC dates",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ArchiveInfo"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid date or settings"
+            },
+            "403": {
+              "description": "Unsupported monitor or permission denied"
+            },
+            "409": {
+              "description": "Saved day or storage unavailable"
+            },
+            "429": {
+              "description": "Busy"
+            }
+          }
+        }
+      },
+    "/endpoint": {
+      "get": {
+        "summary": "Offline clues within 30 seconds and retained context over the preceding day",
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "lanSession": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "dataset",
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "in": "query"
+          },
+          {
+            "name": "peer",
+            "schema": {
+              "type": "string",
+              "description": "A single IPv4 or IPv6 address"
+            },
+            "required": true,
+            "in": "query"
+          },
+          {
+            "name": "scope",
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "in": "query"
+          },
+          {
+            "name": "client",
+            "schema": {
+              "type": "string",
+              "description": "A single IPv4 or IPv6 address"
+            },
+            "required": false,
+            "in": "query"
+          },
+          {
+            "name": "at",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "required": false,
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Endpoint context",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "Peer": {
+                      "type": "string",
+                      "description": "A single IPv4 or IPv6 address"
+                    },
+                    "Operator": {
+                      "type": "string"
+                    },
+                    "Reputation": {
+                      "type": "string"
+                    },
+                    "LookupKey": {
+                      "type": "string"
+                    },
+                    "Nearby": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "maxItems": 8,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "Domain": {
+                            "type": "string"
+                          },
+                          "Service": {
+                            "type": "string"
+                          },
+                          "Method": {
+                            "type": "string"
+                          },
+                          "Count": {
+                            "type": "integer",
+                            "minimum": 1
+                          }
+                        }
+                      }
+                    },
+                    "History": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "maxItems": 8,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "Domain": {
+                            "type": "string"
+                          },
+                          "Service": {
+                            "type": "string"
+                          },
+                          "Method": {
+                            "type": "string"
+                          },
+                          "Count": {
+                            "type": "integer",
+                            "minimum": 1
+                          }
+                        }
+                      }
+                    },
+                    "Devices": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "maxItems": 64,
+                      "items": {
+                        "type": "string",
+                        "description": "A single IPv4 or IPv6 address"
+                      }
+                    },
+                    "First": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "Last": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "Upload": {
+                      "type": "string"
+                    },
+                    "Download": {
+                      "type": "string"
+                    },
+                    "Samples": {
+                      "type": "integer"
+                    },
+                    "Named": {
+                      "type": "integer"
+                    },
+                    "Intervals": {
+                      "type": "integer"
+                    },
+                    "Limited": {
+                      "type": "boolean"
+                    },
+                    "Seen": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Invalid selection, permission denied or information unavailable"
+          }
+        }
+      }
+    },
+    "/endpoint/ptr": {
+      "post": {
+        "summary": "Explicitly request one reverse DNS lookup for an observed remote address",
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "lanSession": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "X-Wirehound-Lookup",
+            "schema": {
+              "const": "confirm-public-ptr"
+            },
+            "required": true,
+            "in": "header"
+          },
+          {
+            "name": "X-Wirehound-CSRF",
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "in": "header"
+          },
+          {
+            "name": "X-Wirehound-Endpoint",
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Endpoint context",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Invalid selection, permission denied or information unavailable"
+          }
+        }
+      }
+    },
+    "/hostname": {"get":{"summary":"Suggest a hostname from local DNS or a single direct mDNS request to a previously observed LAN device","parameters":[{"name":"key","in":"query","required":true,"schema":{"type":"string","pattern":"^[0-9a-f]{64}$"}},{"name":"X-Wirehound-Lookup","in":"header","required":true,"schema":{"type":"string","enum":["PTR","mDNS"]}}],"responses":{"200":{"description":"Single name","content":{"text/plain":{"schema":{"type":"string"}}}},"404":{"description":"No name"},"429":{"description":"Retry after refreshing devices"}}}},
+    "/pulse": {
+      "get": {
+        "summary":"Daily Internet report for the active receiver",
+        "description":"UTC day boundaries and Unix seconds. Missing days have no observations. TrackerDays is the sampled daily byte count for listed domains. Month groups traffic by workspace address key. Daily devices may include ProviderHistory, up to seven previous daily provider counts newest first. A value of -1 marks insufficient coverage. History is opt-in. Use probe=1 alone for a small local sample of process CPU seconds, read milliseconds and capture counters. Counters require Available=true.",
+        "parameters":[{"name":"probe","in":"query","schema":{"type":"string","enum":["1"]}},{"name":"history","in":"query","schema":{"type":"string","enum":["1"]}}],
+        "responses":{
+          "200":{"description":"Current and previous UTC days plus local monitor counters","content":{"application/json":{"schema":{
+            "type":"object","properties":{
+              "Upgrade":{"enum":["testing","confirmed","restored","inspect"]},
+              "ReadMS":{"type":"number"},"Available":{"type":"boolean"},"Frames":{"type":"integer"},"CaptureMissed":{"type":"integer"},"QueueMissed":{"type":"integer"},"Process":{"type":"integer"},
+              "Today":{"type":["object","null"]},"Yesterday":{"type":["object","null"]},
+              "Month":{"type":"object","additionalProperties":{"type":"integer"}},
+              "TrackerDays":{"type":"object","additionalProperties":{"type":"integer"}},
+              "History":{"type":"array","maxItems":31,"items":{"type":"object"}},
+              "CPUSeconds":{"type":"number"},"Used":{"type":"integer"},"Budget":{"type":"integer"},"Memory":{"type":"integer"}
+            }
+          }}}},
+          "404":{"description":"Live reporting unavailable or invalid query"},"503":{"description":"Storage busy"}
+        }
+      }
+    },
+    "/endpoint-rules": {
+      "parameters": [{"name":"X-Wirehound-CSRF","in":"header","required":true,"schema":{"type":"string"}}],
+      "get": {
+        "summary":"Read local display labels, exact watches and repeated activity threshold",
+        "responses":{"200":{"description":"Labels, Services, Watch, AdMinutes and optional Budgets","headers":{"ETag":{"schema":{"type":"string"}}}},"403":{"description":"Configuration access required"}}
+      },
+      "put": {
+        "summary":"Replace local preferences from the same origin. Up to 128 labels and watches combined.",
+        "parameters":[{"name":"If-Match","in":"header","required":true,"schema":{"type":"string"}}],
+        "requestBody":{"required":true,"content":{"application/json":{"schema":{
+          "type":"object","properties":{
+            "Budgets":{"type":"array","maxItems":16,"items":{"type":"object","required":["Name","MB","Members"],"properties":{"Name":{"type":"string"},"MB":{"type":"integer","minimum":1,"maximum":100000000},"Monthly":{"type":"boolean"},"Members":{"type":"array","minItems":1,"maxItems":128,"uniqueItems":true,"items":{"type":"string","pattern":"^[0-9a-f]{64}$"}}}}},
+            "Services":{"description":"Public IP to user-confirmed display service. Shares the 128-entry cap with Labels and Watch. Independent of evidence, watches and mutes.","type":["object","null"],"additionalProperties":{"type":"string","minLength":1,"maxLength":48}},
+            "Labels":{"description":"Public IP to display domain","type":["object","null"],"additionalProperties":{"type":"string","format":"hostname"}},
+            "Watch":{"description":"Exact public IP or domain","type":["object","null"],"additionalProperties":{"const":true}},
+            "AdMinutes":{"description":"Active minutes in ten. Zero disables alerts.","oneOf":[{"const":0},{"type":"integer","minimum":2,"maximum":10}]}
+          }
+        }}}},
+        "responses":{"200":{"description":"Saved preferences and ETag"},"400":{"description":"Invalid preferences"},"403":{"description":"Access denied"},"412":{"description":"Refresh before editing"},"503":{"description":"Persistence failed"}}
+      }
+    },
+    "/ad-services": {
+      "parameters": [{"name":"X-Wirehound-CSRF","in":"header","required":true,"schema":{"type":"string"}}],
+      "get": {
+        "summary":"Read built-in and custom services, optional privacy checks and signatures",
+        "responses":{"200":{"description":"Builtin, Custom, Pack, Signatures and Check (local positive and negative controls). ETag identifies the custom list.","headers":{"ETag":{"schema":{"type":"string"}}}},"403":{"description":"Configuration access required"}}
+      },
+      "put": {
+        "summary":"Replace local additions only, same origin, 64 KiB maximum",
+        "parameters":[{"name":"If-Match","in":"header","required":true,"schema":{"type":"string"}}],
+        "requestBody":{"required":true,"content":{"application/json":{"schema":{
+          "type":"object","maxProperties":256,"propertyNames":{"type":"string","format":"hostname"},
+          "additionalProperties":{"type":"object","required":["Category","Provider"],"properties":{
+            "Provider":{"type":"string","minLength":1,"maxLength":64},
+            "Category":{"enum":["Ads","Ad measurement","Analytics"]}
+          }}
+        }}}},
+        "responses":{"200":{"description":"Updated catalogue and ETag"},"400":{"description":"Invalid addition"},"412":{"description":"Reload the list before saving"}}
+      },
+      "post": {
+        "summary":"Review V2Fly advertising suggestions once over HTTPS without saving",
+        "parameters":[{"name":"X-Wirehound-Confirm","in":"header","required":true,"schema":{"const":"github-once"}}],
+        "responses":{"200":{"description":"Tab-separated domain and service pairs","content":{"application/json":{"schema":{"type":"string"}}}},"429":{"description":"Try again in a minute"},"502":{"description":"Source unavailable or invalid"}}
+      }
+    },
+    "/workspace": {
+      "description": "Shared live diagram, including group routing and manual display names and icons. Same-origin LAN viewers may save this diagram with a current ETag. Maximum 256 KiB.",
+      "get": {
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "lanSession": []
+          },
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "Shared live diagram",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedDiagram"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "lanSession": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharedDiagram"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Shared live diagram",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedDiagram"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Reload the changed diagram"
+          }
+        }
+      }
+    },
+    "/applications/schedule": {
+      "description": "Shared LAN or signed-in dashboard. Weekly V2Fly check via codeload.github.com with Applications active. A due check starts on enable. Disabled by default.",
+      "parameters": [
+        {
+          "name": "X-Wirehound-CSRF",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "security": [{"localSession":[]},{"lanSession":[]},{}],
+        "responses": {
+          "200": {
+            "description": "Current enabled flag, last attempt in Unix seconds (nonpositive if never checked) and result"
+          }
+        }
+      },
+      "post": {
+        "security": [{"localSession":[]},{"lanSession":[]},{}],
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Wirehound-Source",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "github-weekly",
+                "offline"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved enabled flag, last attempt in Unix seconds (nonpositive if never checked) and result"
+          }
+        }
+      }
+    },
+    "/reputation/schedule": {
+      "description": "Shared LAN or signed-in dashboard. Daily Spamhaus DROP IPv4 check. A due check starts on enable. Disabled by default.",
+      "parameters": [
+        {
+          "name": "X-Wirehound-CSRF",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "security": [{"localSession":[]},{"lanSession":[]},{}],
+        "responses": {
+          "200": {
+            "description": "Current enabled flag, last attempt in Unix seconds (nonpositive if never checked) and result"
+          }
+        }
+      },
+      "post": {
+        "security": [{"localSession":[]},{"lanSession":[]},{}],
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Wirehound-Source",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "spamhaus-daily",
+                "offline"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved enabled flag, last attempt in Unix seconds (nonpositive if never checked) and result"
+          }
+        }
+      }
+    },
+    "/country-events": {
+      "get": {
+        "summary": "View retained country matches and reversible exceptions",
+        "description": "Omit country to list exceptions alone. A page includes up to 25 open and reviewed records, newest first. Each record counts matching observations by direction, endpoints, protocol and service port in a five-minute bucket. New records also separate hostnames. Legacy names use the last matching retained observation. Empty Peer or Domain means unavailable.",
+        "security": [{"localSession":[]},{"lanSession":[]},{}],
+        "parameters": [
+          {"name":"dataset","in":"query","required":true,"schema":{"type":"string"}},
+          {"name":"country","in":"query","schema":{"type":"string","pattern":"^([A-Z]{2})?$"}},
+          {"name":"cursor","in":"query","schema":{"type":"string","maxLength":540}}
+        ],
+        "responses": {
+          "200":{"description":"Next is the cursor for older records or empty at the end.","content":{"application/json":{"schema":{
+            "type":"object","required":["Events","Next","Mutes"],"properties":{
+              "Next":{"type":"string"},
+              "Mutes":{"type":["array","null"],"maxItems":128,"items":{"type":"object","required":["Code","Target"],"properties":{"Code":{"type":"string"},"Target":{"type":"string"}}}},
+              "Events":{"type":["array","null"],"maxItems":25,"items":{"type":"object","required":["ID","First","Last","Src","Dst","Peer","Domain","Protocol","Port","Hits","State"],"properties":{
+                "ID":{"type":"string"},"First":{"type":"string","format":"date-time"},"Last":{"type":"string","format":"date-time"},"Src":{"type":"string"},"Dst":{"type":"string"},"Estimate":{"type":"object","description":"Offline service estimate for this occurrence. Confidence describes the evidence, not a measured probability.","required":["Name","Confidence","Reason"],"properties":{"Name":{"type":"string"},"Confidence":{"enum":["High","Medium","Low"]},"Reason":{"type":"string"}}},
+                "Scope":{"type":"string"},"Peer":{"type":"string"},"Related":{"type":"array","maxItems":5,"items":{"type":"string"},"description":"Other names seen at this IP. May be unrelated."},"Operator":{"type":"string"},"Domain":{"type":"string"},"Protocol":{"type":"string"},"Port":{"type":["integer","null"]},"Hits":{"type":"integer"},"State":{"enum":["open","acknowledged","archived"]}
+              }}}
+            }
+          }}}},
+          "400":{"description":"Invalid or unavailable country records"}
+        }
+      }
+    },
+    "/alert-flows": {
+      "get": {
+        "summary": "Retained trigger or scoped candidates for a single security alert",
+        "description": "LAN viewers are limited to the shared dataset. A missing trigger never falls back to an address search. Legacy and EVE candidates use both endpoints, direction, scope and time with available protocol and remote port.",
+        "security": [{"localSession":[]},{"lanSession":[]},{}],
+        "parameters": [
+          {"name":"dataset","in":"query","required":true,"schema":{"type":"string"}},
+          {"name":"id","in":"query","required":true,"schema":{"type":"string","maxLength":512}}
+        ],
+        "responses": {
+          "200":{"description":"Evidence for the selected alert","content":{"application/json":{"schema":{"type":"object","required":["Match","Flows","More"],"properties":{"Nearby":{"type":"array","maxItems":16,"items":{"type":"object","required":["ID","Title","At"]}},"Baseline":{"type":"object","description":"Prior UTC day for the recorded device when coverage and identity permit comparison"},"Event":{"type":"object","properties":{"At":{"type":"string","format":"date-time"},"Kind":{"enum":["Exact","Possible","Unavailable"]},"Rule":{"type":"integer"},"Revision":{"type":"integer"},"Scope":{"type":"string"},"Source":{"type":"string"},"Destination":{"type":"string"},"RecordedName":{"type":"string"}}},"Match":{"type":"string"},"Flows":{"$ref":"#/components/schemas/LocalSnapshot/properties/Flows"},"Context":{"type": "object", "properties": {"peer": {"type": "string", "description": "A single IPv4 or IPv6 address"}, "client": {"type": "string", "description": "A single IPv4 or IPv6 address"}, "scope": {"type": "string"}, "at": {"type": "string", "format": "date-time"}}},"More":{"type":"boolean"}}}}}},
+          "400":{"description":"Invalid selection"},
+          "404":{"description":"Alert unavailable"}
+        }
+      }
+    },
+    "/inspector": {
+      "get": {
+        "summary": "On-demand Internet history for the live network or a scoped device",
+        "description": "Pass focus and zone together. For apps or window, pass from and to exactly 1–43200 whole minutes apart. The apps span returns Usage without peer rankings, connections, chart bins or a traffic profile. Optional peer requires window and focus. Profile has 60 bars by observation end. Connections ranks up to 12 local-first pairs from up to 1024 distinct pairs. Other spans follow trend. Empty bins mean no observations. ObservedMinutes is network-wide. Limited indicates bounded rankings. Totals include all matches. Repeat a 202 request after 250 ms to continue. Results can be reused for 60 seconds. Open LAN viewer modes permit read-only requests for the configured live dataset without a session. Other modes require authentication.",
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "lanSession": []
+          },
+          {}
+        ],
+        "parameters": [
+          {"name":"network","in":"query","description":"Live dataset with guest capture configured. Filters by the recorded local address. Omit for both networks. Not available with summary=1.","schema":{"type":"string","enum":["main","guest"]}},
+          {"name":"closed","in":"query","description":"Optional for hour/day/week/month. Use latest then reuse the X-Wirehound-Closed response header (Unix seconds). Accepts last three minute boundaries for hour, five-minute boundaries otherwise.","schema":{"type":"string"}},
+          {"name":"summary","in":"query","description":"Use 1 with dataset and hour, day, week or month only. Network minute totals only. Usage is null without observed minutes. Rankings and identification are omitted.","schema":{"type":"string","enum":["1"]}},
+          {
+            "name": "dataset",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "span",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "hour",
+                "day",
+                "week",
+                "month", "window", "apps"
+              ]
+            }
+          },
+          {"name":"from","in":"query","schema":{"type":"string","format":"date-time"}},
+          {"name":"to","in":"query","schema":{"type":"string","format":"date-time"}},
+          {"name":"peer","in":"query","schema":{"type":"string"}},
+          {
+            "name": "focus",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "zone",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "client",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "domain",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "protocol",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Completed snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "Start",
+                    "End",
+                    "Pending",
+                    "Limited",
+                    "ObservedMinutes",
+                    "WindowMinutes",
+                    "Usage",
+                    "Bins",
+                    "Peers"
+                  ],
+                  "properties": {
+                    "Start": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "End": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "Pending": {
+                      "const": false
+                    },
+                    "Limited": {
+                      "type": "boolean"
+                    },
+                    "ObservedMinutes": {
+                      "type": "integer"
+                    },
+                    "AdContacts": {
+                      "description": "Present for matching device or network history with site detail. Listed hostnames in the retained site sample, already included in Usage. No inference about payload or app identity.",
+                      "type": "object",
+                      "required": ["Domains","Upload","Download","Total","Top"],
+                      "properties": {
+                        "Domains":{"type":"integer","minimum":1,"maximum":512},
+                        "Upload":{"type":"string","pattern":"^[0-9]+$"},
+                        "Download":{"type":"string","pattern":"^[0-9]+$"},
+                        "Total":{"type":"string","pattern":"^[0-9]+$"},
+                        "Top":{"type":"array","minItems":1,"maxItems":8,"items":{
+                          "type":"object","required":["Domain","Category","Provider","Total"],
+                          "properties":{"Domain":{"type":"string"},"Category":{"enum":["Ads","Ad measurement","Analytics"]},"Provider":{"type":"string"},"Total":{"type":"string","pattern":"^[0-9]+$"}}
+                        }}
+                      }
+                    },
+                    "ScannedMinutes":{"type":"integer","minimum":0},
+                    "Compact":{"type":"boolean"},
+                    "ResolutionMinutes":{"type":"integer","minimum":1},
+                    "Rounded":{"type":"boolean"},
+                    "MissingDetail":{"type":"boolean"},
+                    "WindowMinutes": {
+                      "type": "integer"
+                    },
+                    "Usage": {
+                      "anyOf":[{"$ref": "#/components/schemas/LocalSnapshot/properties/Usage"},{"type":"null"}]
+                    },
+                    "Profile":{"$ref":"#/components/schemas/LocalSnapshot/properties/Profile"},
+                    "Connections":{"type":"array","maxItems":12,"items":{"type":"object","required":["From","To","Scope","Bytes","Country"]}},
+                    "Bins": {
+                      "type": "array",
+                      "maxItems": 60,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "Name",
+                          "Download",
+                          "Upload",
+                          "Total"
+                        ],
+                        "properties": {
+                          "Name": {
+                            "type": "string"
+                          },
+                          "Download": {
+                            "type": "string"
+                          },
+                          "Upload": {
+                            "type": "string"
+                          },
+                          "Total": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "Peers": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "maxItems": 8,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "Name",
+                          "Download",
+                          "Upload",
+                          "Total"
+                        ],
+                        "properties": {
+                          "Name": {
+                            "type": "string"
+                          },
+                          "Download": {
+                            "type": "string"
+                          },
+                          "Upload": {
+                            "type": "string"
+                          },
+                          "Total": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Scan pending or reader busy. No totals available yet."
+          },
+          "400": {
+            "description": "Invalid range, dataset or device"
+          },
+          "403": {
+            "description": "Viewer restricted to live data"
+          },
+          "503": {
+            "description": "History unavailable"
+          }
+        }
+      }
+    },
+    "/trend": {
+      "get": {
+        "description": "Open LAN viewer modes permit read-only requests for the configured live dataset without a session. Other modes require authentication.",
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "lanSession": []
+          },
+          {}
+        ],
+        "summary": "All-device live Internet totals by minute, half-hour, four hours or twelve hours. Empty counters indicate missing observations. Month covers 30 days.",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "span",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "hour",
+                "day",
+                "week",
+                "month"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chronological UTC buckets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "maxItems": 60,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "Name",
+                      "Upload",
+                      "Download",
+                      "Total"
+                    ],
+                    "properties": {
+                      "Name": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "Upload": {
+                        "type": "string"
+                      },
+                      "Download": {
+                        "type": "string"
+                      },
+                      "Total": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid range or dataset"
+          },
+          "401": {
+            "description": "Sign in required"
+          },
+          "503": {
+            "description": "History unavailable"
+          }
+        }
+      }
+    },
+    "/directory": {
+      "parameters": [
+        {
+          "in": "header",
+          "name": "X-Wirehound-CSRF",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "header",
+          "name": "Origin",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "header",
+          "name": "X-Wirehound-Source",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "offline-file",
+              "internet-once",
+              "rollback"
+            ]
+          }
+        }
+      ],
+      "post": {
+        "security": [{"localSession":[]},{"lanSession":[]},{}],
+        "operationId": "updateDirectory",
+        "description": "Shared LAN or signed-in dashboard. Verify an offline signed envelope, confirm one GET to the configured HTTPS publisher, or restore the previous version. Only offline-file accepts a body.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "Payload",
+                  "Signature"
+                ],
+                "properties": {
+                  "Payload": {
+                    "type": "string",
+                    "contentEncoding": "base64"
+                  },
+                  "Signature": {
+                    "type": "string",
+                    "contentEncoding": "base64"
+                  }
+                }
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Active directory status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "Configured",
+                    "URL",
+                    "Version",
+                    "History",
+                    "Rollback"
+                  ],
+                  "properties": {
+                    "Configured": {
+                      "type": "boolean"
+                    },
+                    "URL": {
+                      "type": "string"
+                    },
+                    "Version": {
+                      "type": "string"
+                    },
+                    "History": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "maxItems": 12,
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "Rollback": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid action or body"
+          },
+          "403": {
+            "description": "Same-origin configuration access and CSRF required"
+          },
+          "409": {
+            "description": "Unconfigured or busy"
+          },
+          "413": {
+            "description": "File exceeds 4 MiB"
+          },
+          "422": {
+            "description": "Verification, storage or version failure"
+          },
+          "502": {
+            "description": "Publisher request failed"
+          }
+        }
+      }
+    },
+    "/packet-rules": {
+      "parameters": [
+        {
+          "in": "header",
+          "name": "X-Wirehound-CSRF",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "header",
+          "name": "Origin",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "security": [{"localSession":[]},{"lanSession":[]},{}],
+        "operationId": "replacePacketRules",
+        "description": "An empty POST with X-Wirehound-Source set to read-current returns active rules as text/plain for editing. Empty schedule-status, schedule-on and schedule-off actions read or change consent for a configured signed publisher. Changes require its current fingerprint. Other POST requests atomically replace local rules after validation. Standalone accepts 256 single-line alert rules and 262144 bytes. Private Heavy accepts up to 20000 passive alert or drop signatures and 8388608 bytes. No inline enforcement.",
+        "responses": {
+          "200": {
+            "description": "Active rule status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "message"
+                      ],
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "URL",
+                        "Source",
+                        "Enabled",
+                        "Revision",
+                        "Last",
+                        "Result"
+                      ],
+                      "properties": {
+                        "URL": {
+                          "type": "string"
+                        },
+                        "Source": {
+                          "type": "string"
+                        },
+                        "Enabled": {
+                          "type": "boolean"
+                        },
+                        "Last": {
+                          "type": "string"
+                        },
+                        "Result": {
+                          "type": "string"
+                        },
+                        "Revision": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or missing confirmation"
+          },
+          "403": {
+            "description": "Same-origin configuration access and CSRF required"
+          },
+          "409": {
+            "description": "Packet rules not available"
+          },
+          "413": {
+            "description": "Oversized or unreadable input"
+          },
+          "422": {
+            "description": "Validation or save failed. Existing rules unchanged."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string",
+                "format": "binary",
+                "maxLength": 8388608
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary",
+                "maxLength": 8388608
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Wirehound-Source",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "read-current",
+                "schedule-status",
+                "schedule-on",
+                "schedule-off"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Wirehound-Publisher",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "security": [{"localSession":[]},{"lanSession":[]},{}],
+        "operationId": "disablePacketRules",
+        "description": "Remove local rules and stop new packet alerts. Retain previous findings.",
+        "responses": {
+          "200": {
+            "description": "Active rule status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or missing confirmation"
+          },
+          "403": {
+            "description": "Same-origin configuration access and CSRF required"
+          },
+          "409": {
+            "description": "Packet rules not available"
+          },
+          "500": {
+            "description": "Storage failure"
+          }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Wirehound-Remove",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "confirm"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/reputation": {
+      "post": {
+        "security": [{"localSession":[]},{"lanSession":[]},{}],
+        "operationId": "updateReputation",
+        "description": "Configuration access and matching Origin required. offline-file accepts Spamhaus DROP IPv4 newline JSON (2 MiB max). internet-once requires explicit consent and an empty body. Only the fixed Spamhaus HTTPS destination is supported.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Wirehound-CSRF",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Wirehound-Source",
+            "required": true,
+            "schema": {
+              "enum": [
+                "offline-file",
+                "internet-once"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Local copy replaced",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing consent or invalid request"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "409": {
+            "description": "Update in progress"
+          },
+          "422": {
+            "description": "Invalid or oversized list"
+          },
+          "429": {
+            "description": "Local copy recently saved"
+          },
+          "500": {
+            "description": "Storage failure"
+          },
+          "502": {
+            "description": "Download failed"
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "description": "Health",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/capabilities": {
+      "get": {
+        "operationId": "getCapabilities",
+        "responses": {
+          "200": {
+            "description": "Capabilities",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Capabilities"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/overview": {
+      "get": {
+        "operationId": "getOverview",
+        "responses": {
+          "200": {
+            "description": "Overview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {"name":"network","in":"query","description":"Live dataset with guest capture configured. Filters by the recorded local address. Omit for both networks. Not available with summary=1.","schema":{"type":"string","enum":["main","guest"]}},
+          {
+            "in": "query",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "client",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "domain",
+            "description": "Exact domain, or a DNS pattern with * wildcards. Leading dots match suffixes.",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "protocol",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512,
+              "enum": [
+                "",
+                "upload",
+                "download",
+                "internal",
+                "unknown"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          }
+        ]
+      }
+    },
+    "/usage": {
+      "get": {
+        "operationId": "getUsage",
+        "responses": {
+          "200": {
+            "description": "Ranked Internet bytes by dimension for the selected end-time interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {"name":"network","in":"query","description":"Live dataset with guest capture configured. Filters by the recorded local address. Omit for both networks. Not available with summary=1.","schema":{"type":"string","enum":["main","guest"]}},
+          {
+            "in": "query",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "client",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "domain",
+            "description": "Exact domain, or a DNS pattern with * wildcards. Leading dots match suffixes.",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "protocol",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512,
+              "enum": [
+                "",
+                "upload",
+                "download",
+                "internal",
+                "unknown"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          }
+        ]
+      }
+    },
+    "/export": {
+      "servers": [
+        {
+          "url": "/"
+        }
+      ],
+      "get": {
+        "operationId": "exportPackets",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "device",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "frame",
+            "in": "query",
+            "required": true,
+            "description": "Increasing original ordinals. 4 MiB selection limit.",
+            "schema": {
+              "type": "array",
+              "maxItems": 64,
+              "minItems": 1,
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "client",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "domain",
+            "description": "Exact domain, or a DNS pattern with * wildcards. Leading dots match suffixes.",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "protocol",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512,
+              "enum": [
+                "",
+                "upload",
+                "download",
+                "internal",
+                "unknown"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Selected PCAPNG frames",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/report": {
+      "get": {
+        "operationId": "getReport",
+        "responses": {
+          "200": {
+            "description": "Filtered accounting, inventory, findings and delivery history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {"name":"network","in":"query","description":"Live dataset with guest capture configured. Filters by the recorded local address. Omit for both networks. Not available with summary=1.","schema":{"type":"string","enum":["main","guest"]}},
+          {
+            "in": "query",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "client",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "domain",
+            "description": "Exact domain, or a DNS pattern with * wildcards. Leading dots match suffixes.",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "protocol",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512,
+              "enum": [
+                "",
+                "upload",
+                "download",
+                "internal",
+                "unknown"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          }
+        ]
+      }
+    },
+    "/action": {
+      "servers": [
+        {
+          "url": "/"
+        }
+      ],
+      "post": {
+        "security": [{"localSession":[]},{"lanSession":[]},{}],
+        "operationId": "updateFinding",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {"type":"string","enum":["signature","country-watch","country-mute"]},
+                  "country":{"type":"string","pattern":"^[A-Z]{2}$"},
+                  "target":{"type":"string","description":"An exact hostname or single IP address across all devices in this country watch. No wildcards or CIDRs."},
+                  "operation":{"enum":["mute","restore"]},
+                  "version": {"type":"string"},
+                  "countries": {"type":"string","description":"Space-separated two-letter uppercase codes. Empty clears the watch."},
+                  "csrf": {
+                    "type": "string"
+                  },
+                  "dataset": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "acknowledged",
+                      "suppressed",
+                      "resolved",
+                      "archived"
+                    ]
+                  }
+                },
+                "required": [
+                  "csrf",
+                  "dataset"
+                ],
+                "oneOf": [
+                  {"required":["kind","country","target","operation"],"properties":{"kind":{"const":"country-mute"}}},
+                  {"required":["kind","countries"],"properties":{"kind":{"const":"country-watch"}}},
+                  {"required":["id","state"],"properties":{"kind":{"const":"signature"}}}
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {"description":"Watch saved or alert reviewed inline"},
+          "303": {
+            "description": "Return to alerts"
+          },
+          "default": {
+            "description": "Invalid action or session"
+          }
+        }
+      }
+    },
+    "/rules": {
+      "servers": [
+        {
+          "url": "/"
+        }
+      ],
+      "post": {
+        "operationId": "evaluateLocalRules",
+        "description": "Authenticated requests require CSRF. On an enabled shared LAN dashboard with policy capability, same-origin requests carrying X-Wirehound-Policy live can omit CSRF for the live dataset only. Up to 16 rules, latest 1000 events, no delivery routes.",
+        "security": [{"localSession":[]},{"lanSession":[]},{}],
+        "parameters": [{"in":"header","name":"X-Wirehound-Policy","schema":{"type":"string","enum":["live"]}}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "csrf": {
+                    "type": "string"
+                  },
+                  "dataset": {
+                    "type": "string"
+                  },
+                  "policy": {
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "mode": {
+                    "enum": [
+                      "preview",
+                      "apply"
+                    ]
+                  }
+                },
+                "required": [
+                  "dataset",
+                  "policy",
+                  "mode"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Evaluation of local rules without routes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "Matches": {
+                      "type": "integer"
+                    },
+                    "Insufficient": {
+                      "type": "integer"
+                    },
+                    "Findings": {
+                      "type": "integer"
+                    },
+                    "Immediate": {
+                      "type": "integer"
+                    },
+                    "Digests": {
+                      "type": "integer"
+                    },
+                    "DigestEvents": {
+                      "type": "integer"
+                    },
+                    "Suppressed": {
+                      "type": "integer"
+                    },
+                    "Replayed": {
+                      "type": "integer"
+                    },
+                    "DryRun": {
+                      "type": "boolean"
+                    },
+                    "Offline": {
+                      "type": "boolean"
+                    },
+                    "Reasons": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer"
+                      }
+                    }
+                  },
+                  "required": [
+                    "Matches",
+                    "Insufficient",
+                    "Findings",
+                    "Immediate",
+                    "Digests",
+                    "DigestEvents",
+                    "Suppressed",
+                    "Replayed",
+                    "DryRun",
+                    "Offline",
+                    "Reasons"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Invalid policy, revision or session"
+          }
+        }
+      }
+    },
+    "/recordings": {
+      "get": {
+        "operationId": "getRecordings",
+        "responses": {
+          "200": {
+            "description": "Closed recording segments and session capabilities",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recordings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/capture-jobs": {
+      "post": {
+        "operationId": "startCaptureJob",
+        "responses": {
+          "202": {
+            "description": "Job expires after two minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ID": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    }
+                  },
+                  "required": [
+                    "ID"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaptureRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Wirehound-CSRF",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/capture-jobs/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "readCaptureJob",
+        "responses": {
+          "200": {
+            "description": "Verified page of selected packets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PacketPage"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "State": {
+                      "const": "running"
+                    }
+                  },
+                  "required": [
+                    "State"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "packet",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "exportCaptureJob",
+        "responses": {
+          "200": {
+            "description": "Selected PCAPNG frames in ascending zero-based index order",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "State": {
+                      "const": "running"
+                    }
+                  },
+                  "required": [
+                    "State"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 1,
+                "maxItems": 64,
+                "uniqueItems": true
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Wirehound-CSRF",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "releaseCaptureJob",
+        "responses": {
+          "204": {
+            "description": "Cancelled or released"
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Wirehound-CSRF",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/local": {
+      "get": {
+        "description": "Scoped local endpoints and directional observations. Defaults to 60 seconds on the live dataset. Both directions are evidence of an exchange, not session verification. A peer filter requires focus and zone and limits only the flow pane. Remote only limits peers and flows. Offsets are independent.",
+        "security": [
+          {
+            "localSession": []
+          },
+          {
+            "lanSession": []
+          },
+          {}
+        ],
+        "operationId": "getLocalNetwork",
+        "responses": {
+          "200": {
+            "description": "Up to 64 scoped hosts, 64 address pairs and 50 flow observations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalSnapshot"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {"name":"network","in":"query","description":"Live dataset with guest capture configured. Filters by the recorded local address. Omit for both networks. Not available with summary=1.","schema":{"type":"string","enum":["main","guest"]}},
+          {"in":"query","name":"profile","description":"Include one-second Internet totals for the last complete seconds in the selected range, up to 60 seconds before the end or live clock. Independent of pagination. Omitted for summary data, unbounded offline queries or over 50000 observations.","schema":{"enum":["1"]}},
+          {
+            "in": "query",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "client",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "domain",
+            "description": "Exact domain, or a DNS pattern with * wildcards. Leading dots match suffixes.",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "protocol",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512,
+              "enum": [
+                "",
+                "upload",
+                "download",
+                "internal",
+                "unknown"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "in": "query",
+            "name": "focus",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "zone",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "peer",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "remote",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "hosts",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            }
+          },
+          {
+            "in": "query",
+            "name": "peers",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            }
+          },
+          {
+            "in": "query",
+            "name": "flows",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            }
+          },
+          {
+            "name": "layout",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "flows",
+                "wires",
+                "devices",
+                "services"
+              ]
+            },
+            "description": "Flows returns the selected page and optional final-minute profile without host, peer or usage aggregation. Devices includes per-host Internet totals. Services ranks Internet domain and service pairs over the filtered interval. Wires keeps hosts in address order, prioritizes recent potential tunnel peers, and applies focus and peer only to flows. Omit layout for the original focused peer list."
+          }
+        ]
+      }
+    },
+    "/device-name": {
+      "post": {
+        "security": [{"localSession":[]},{"lanSession":[]},{}],
+        "operationId": "setDeviceName",
+        "description": "Shared LAN or signed-in dashboard. Save a shared display name up to 128 UTF-8 bytes. An empty name resets to automatic detection.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Wirehound-CSRF",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "key",
+                  "name"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 48
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Device name updated"
+          },
+          "400": {
+            "description": "Invalid choice"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        }
+      }
+    },
+    "/device-icon": {
+      "post": {
+        "security": [{"localSession":[]},{"lanSession":[]},{}],
+        "operationId": "setDeviceIcon",
+        "description": "Requires dashboard configuration access. Use auto to restore inference.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Wirehound-CSRF",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "key",
+                  "icon"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "icon": {
+                    "type": "string",
+                    "enum": [
+                      "auto",
+                      "device",
+                      "computer",
+                      "phone",
+                      "tv",
+                      "printer",
+                      "camera",
+                      "server",
+                      "vm",
+                      "router",
+                      "console",
+                      "laptop",
+                      "tablet",
+                      "watch",
+                      "speaker",
+                      "headphones",
+                      "bulb",
+                      "plug",
+                      "thermostat",
+                      "fan",
+                      "ac",
+                      "heater",
+                      "fridge",
+                      "oven",
+                      "microwave",
+                      "kettle",
+                      "coffee",
+                      "washer",
+                      "dryer",
+                      "dishwasher",
+                      "tracking",
+                      "vacuum",
+                      "doorbell",
+                      "lock",
+                      "garage",
+                      "sensor",
+                      "smoke",
+                      "car",
+                      "charger",
+                      "solar",
+                      "aquarium",
+                      "clock"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Saved"
+          },
+          "400": {
+            "description": "Invalid choice"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        }
+      }
+    },
+    "/notifications": {
+      "get": {
+        "summary": "Check provisioned router webhook status",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Wirehound-CSRF",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Does not return the destination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not provisioned or permission denied"
+          },
+          "400": {
+            "description": "Invalid action"
+          }
+        }
+      },
+      "post": {
+        "summary": "Start or stop local alert digests until restart",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Wirehound-CSRF",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Wirehound-Notify",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "on",
+                "ntfy",
+                "off"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Does not return the destination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not provisioned or permission denied"
+          },
+          "400": {
+            "description": "Invalid action"
+          }
+        }
+      }
+    },
+    "/plugins": {
+      "get": {
+        "security": [{"localSession":[]},{"lanSession":[]},{}],
+        "summary": "List offline Wirehound plugins for dashboard users",
+        "responses": {
+          "200": {
+            "description": "Both local capabilities and their current states",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Plugin"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Dashboard configuration access required"
+          },
+          "409": {
+            "description": "Plugin manager disabled"
+          }
+        }
+      }
+    },
+    "/plugins/{plugin}/{action}": {
+      "post": {
+        "security": [{"localSession":[]},{"lanSession":[]},{}],
+        "summary": "Change one offline plugin",
+        "description": "Dashboard configuration access and exact same Origin required. Install with an empty body for the local catalog or a pinned .whp file up to 20 MiB. Disable before removal. No network fetch.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plugin",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "apps",
+                "athar",
+                "ndpi",
+                "suricata"
+              ]
+            }
+          },
+          {
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "install",
+                "enable",
+                "disable",
+                "remove"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Wirehound-CSRF",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Wirehound-Remove",
+            "description": "Required for removal",
+            "schema": {
+              "type": "string",
+              "const": "confirm"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary",
+                "maxLength": 20971520
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Both local capabilities and their current states",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Plugin"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Dashboard configuration access required"
+          },
+          "409": {
+            "description": "Plugin manager disabled"
+          },
+          "400": {
+            "description": "Missing removal confirmation or unexpected query"
+          },
+          "404": {
+            "description": "Unknown plugin"
+          },
+          "413": {
+            "description": "Unexpected or oversized package"
+          },
+          "422": {
+            "description": "Invalid package or state change failed"
+          }
+        }
+      }
+    },
+    "/learn": {
+      "get": {
+        "security": [{"localSession":[]},{"lanSession":[]},{}],
+        "operationId": "activityLearning",
+        "responses": {
+          "200": {"description":"Automatic schedule flag, session Status text, Retained vote count (0–50000), RetentionDays (30) and Learn model or null. Dashboard configuration access required."},
+          "403": {"description":"Configuration unavailable"},
+          "409": {"description":"Another update is running"}
+        }
+      },
+      "post": {
+        "security": [{"localSession":[]},{"lanSession":[]},{}],
+        "operationId": "configureLearning",
+        "description": "Same origin and CSRF required. learn-import accepts activity-model.schema.json up to 32768 bytes. Other actions take no body. learn-on enables local checks every 30 minutes. learn-off pauses without clearing. learn-remove clears evidence and model and pauses the schedule. Import resets local evidence. The monitor reads up to 50000 recent observations per run and persists up to 50000 distinct votes across restarts. Training prunes votes older than 30 days. Exports contain no vote history.",
+        "parameters": [
+          {"in":"header","name":"X-Wirehound-Source","required":true,"schema":{"type":"string","enum":["learn-train","learn-import","learn-export","learn-remove","learn-on","learn-off"]}},
+          {"in":"header","name":"X-Wirehound-CSRF","required":true,"schema":{"type":"string"}}
+        ],
+        "responses": {
+          "200":{"description":"Learning status or exported model"},
+          "400":{"description":"Invalid request or model"},
+          "403":{"description":"Access denied"},
+          "409":{"description":"Busy, no model, no monitor or insufficient examples"},
+          "429":{"description":"Wait one minute before training again"},
+          "500":{"description":"Could not persist change"},
+          "503":{"description":"Training read unavailable"}
+        }
+      }
+    },
+    "/applications": {
+      "get": {
+        "security": [{"localSession":[]},{"lanSession":[]},{}],
+        "operationId": "applicationCatalog",
+        "responses": {
+          "200": {
+            "description": "Active catalog digest, domain, service, provider and byte counts, custom rules, history, optional Learn model (null when disabled), Feed status and LastAnswer (Unix seconds or 0 if none)"
+          },
+          "409": {
+            "description": "Applications disabled"
+          }
+        }
+      },
+      "post": {
+        "security": [{"localSession":[]},{"lanSession":[]},{}],
+        "operationId": "changeApplications",
+        "description": "Dashboard configuration access, same Origin and CSRF required. The one-time GitHub download also requires X-Wirehound-Confirm github-once. Save/delete use a rule object, test takes a JSON domain string and import takes a previous JSON export. learn-import accepts a validated activity model (activity-model.schema.json) up to 32 KiB. learn-train uses at most 50000 retained interface observations once per minute. learn-export returns the model and learn-remove deletes it. Other actions have an empty body.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Wirehound-Source",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "learn-train", "learn-import", "learn-export", "learn-remove",
+                "save",
+                "delete",
+                "test",
+                "export",
+                "import",
+                "rollback",
+                "internet-once"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Wirehound-CSRF",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Wirehound-Confirm",
+            "schema": {
+              "enum": [
+                "github-once"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verified status, preview or offline export"
+          },
+          "403": {
+            "description": "Configuration access required"
+          },
+          "413": {
+            "description": "Input too large"
+          },
+          "422": {
+            "description": "Change rejected"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ReportRank": {
+        "type": "object",
+        "properties": {"Name":{"type":"string"},"Upload":{"type":"string"},"Download":{"type":"string"},"Total":{"type":"string"}}
+      },
+      "ArchiveInfo": {
+        "type": "object",
+        "properties": {
+          "Days":{"type":"integer"}, "Capacity":{"type":"integer"}, "BytesPerDay":{"type":"integer"},
+          "Dates":{"type":["array","null"],"items":{"type":"string","format":"date"}},
+          "Warning":{"type":"string"},
+          "Day":{"type":"object","properties":{
+            "Date":{"type":"string","format":"date"}, "Minutes":{"type":"integer"}, "Partial":{"type":"boolean"},
+            "Total":{"$ref":"#/components/schemas/ReportRank"},
+            "Hours":{"type":"array","items":{"$ref":"#/components/schemas/ReportRank"}},
+            "Rankings":{"type":["array","null"],"items":{"type":"object","properties":{
+              "Title":{"type":"string"},"Rows":{"type":"array","items":{"$ref":"#/components/schemas/ReportRank"}}
+            }}}
+          }}
+        }
+      },
+      "Overview": {
+        "type": "object",
+        "required": [
+          "dataset",
+          "basis",
+          "coverage",
+          "upload_bytes",
+          "download_bytes",
+          "total_bytes",
+          "unknown_domain_bytes",
+          "unlocated_bytes"
+        ],
+        "properties": {
+          "dataset": {
+            "type": "string"
+          },
+          "basis": {
+            "enum": [
+              "ip",
+              "link",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "delayed",
+              "unavailable",
+              "expired"
+            ]
+          },
+          "upload_bytes": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "download_bytes": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "total_bytes": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "unknown_domain_bytes": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "unlocated_bytes": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Health": {
+        "type": "object",
+        "required": [
+          "state",
+          "messages"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "degraded"
+            ]
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Capabilities": {
+        "type": "object",
+        "required": [
+          "profile",
+          "features"
+        ],
+        "properties": {
+          "profile": {
+            "type": "string",
+            "enum": [
+              "lite",
+              "medium",
+              "heavy"
+            ]
+          },
+          "features": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Usage": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "Title",
+            "Rows"
+          ],
+          "properties": {
+            "Title": {
+              "type": "string"
+            },
+            "Rows": {
+              "type": "array",
+              "maxItems": 12,
+              "items": {
+                "type": "object",
+                "required": [
+                  "Name",
+                  "Upload",
+                  "Download",
+                  "Total"
+                ],
+                "properties": {
+                  "Name": {
+                    "type": "string"
+                  },
+                  "Upload": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$"
+                  },
+                  "Download": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$"
+                  },
+                  "Total": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)$"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Report": {
+        "type": "object",
+        "required": [
+          "dataset",
+          "basis",
+          "coverage",
+          "upload_bytes",
+          "download_bytes",
+          "total_bytes",
+          "unknown_domain_bytes",
+          "unlocated_bytes",
+          "Diagnostics",
+          "Retention",
+          "Internal",
+          "Unresolved",
+          "UpPackets",
+          "DownPackets",
+          "Device",
+          "Peer",
+          "First",
+          "Last",
+          "Devices",
+          "Receipts",
+          "Settled",
+          "Provisional",
+          "Baselines",
+          "Quarantined",
+          "ClockWarnings",
+          "Findings",
+          "Deliveries",
+          "Activity",
+          "Inventory",
+          "Alerts",
+          "Timeline",
+          "Proof",
+          "Rankings"
+        ],
+        "properties": {
+          "dataset": {
+            "type": "string"
+          },
+          "basis": {
+            "enum": [
+              "ip",
+              "link",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "delayed",
+              "unavailable",
+              "expired"
+            ]
+          },
+          "upload_bytes": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "download_bytes": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "total_bytes": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "unknown_domain_bytes": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "unlocated_bytes": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "Diagnostics": {
+            "description": "Local feed health JSON. Offload holds optional router monitoring state, flow counts, upload and download byte increases since startup for comparable accelerated connections, and a sustained discrepancy flag. Independent from captured totals.",
+            "type": "string"
+          },
+          "Retention": {
+            "type": "string"
+          },
+          "Internal": {
+            "type": "string"
+          },
+          "Unresolved": {
+            "type": "string"
+          },
+          "UpPackets": {
+            "type": "string"
+          },
+          "DownPackets": {
+            "type": "string"
+          },
+          "Device": {
+            "type": "string"
+          },
+          "Peer": {
+            "type": "string"
+          },
+          "First": {
+            "type": "string"
+          },
+          "Last": {
+            "type": "string"
+          },
+          "Devices": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "Receipts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "Settled": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "Provisional": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "Baselines": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "Quarantined": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ClockWarnings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "Findings": {
+            "$ref": "#/$defs/Lines"
+          },
+          "Deliveries": {
+            "$ref": "#/$defs/Lines"
+          },
+          "Activity": {
+            "$ref": "#/$defs/Lines"
+          },
+          "Inventory": {
+            "$ref": "#/$defs/Lines"
+          },
+          "Alerts": {
+            "$ref": "#/$defs/Lines"
+          },
+          "Timeline": {
+            "$ref": "#/$defs/Lines"
+          },
+          "Proof": {
+            "$ref": "#/$defs/Lines"
+          },
+          "Rankings": {
+            "$ref": "#/$defs/Usage"
+          }
+        },
+        "additionalProperties": false,
+        "$defs": {
+          "Usage": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "Title",
+                "Rows"
+              ],
+              "properties": {
+                "Title": {
+                  "type": "string"
+                },
+                "Rows": {
+                  "type": "array",
+                  "maxItems": 12,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "Name",
+                      "Upload",
+                      "Download",
+                      "Total"
+                    ],
+                    "properties": {
+                      "Name": {
+                        "type": "string"
+                      },
+                      "Upload": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]*)$"
+                      },
+                      "Download": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]*)$"
+                      },
+                      "Total": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]*)$"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "Lines": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "Label": {
+                  "type": "string"
+                },
+                "Detail": {
+                  "type": "string"
+                },
+                "Link": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "Label",
+                "Detail",
+                "Link"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "$id": "urn:wirehound:report:5"
+      },
+      "Recordings": {
+        "type": "object",
+        "properties": {
+          "Manifest": {
+            "type": "object",
+            "properties": {
+              "Segments": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "ID": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{32}$"
+                        },
+                        "SHA256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "Stream": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{32}$"
+                        },
+                        "First": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "Last": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "Bytes": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "Frames": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "Interfaces": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "maxItems": 1024
+                        },
+                        "Pinned": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "ID",
+                        "SHA256",
+                        "Stream",
+                        "First",
+                        "Last",
+                        "Bytes",
+                        "Frames",
+                        "Interfaces",
+                        "Pinned"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 1088
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "Expired": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "Oldest": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "Unavailable": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "Segments",
+              "Expired",
+              "Oldest",
+              "Unavailable"
+            ],
+            "additionalProperties": false
+          },
+          "Decoder": {
+            "type": "boolean"
+          },
+          "Export": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "Manifest",
+          "Decoder",
+          "Export"
+        ],
+        "additionalProperties": false
+      },
+      "CaptureRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Segments": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{32}$"
+                },
+                "minItems": 1,
+                "maxItems": 16,
+                "uniqueItems": true
+              },
+              "From": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "To": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "Address": {
+                "type": "string"
+              },
+              "Deep": {
+                "type": "boolean"
+              },
+              "Filter": {
+                "type": "string",
+                "maxLength": 256
+              }
+            },
+            "required": [
+              "Segments"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Dataset": {
+                "type": "string"
+              },
+              "Frames": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "minItems": 1,
+                "maxItems": 64,
+                "uniqueItems": true
+              },
+              "Deep": {
+                "const": true
+              },
+              "Filter": {
+                "type": "string",
+                "maxLength": 256
+              }
+            },
+            "required": [
+              "Dataset",
+              "Frames",
+              "Deep"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "PacketPage": {
+        "type": "object",
+        "properties": {
+          "State": {
+            "const": "ready"
+          },
+          "Total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "Packets": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "Segment": {
+                      "type": "string"
+                    },
+                    "Ordinal": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "Interface": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "Time": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "Summary": {
+                      "type": "string"
+                    },
+                    "Protocol": {
+                      "type": "string"
+                    },
+                    "Stream": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "Segment",
+                    "Ordinal",
+                    "Interface",
+                    "Time",
+                    "Summary",
+                    "Protocol",
+                    "Stream"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "Hex": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "State",
+          "Total",
+          "Packets",
+          "Hex"
+        ],
+        "additionalProperties": false
+      },
+      "LocalSnapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "AsOf",
+          "Live",
+          "Hosts",
+          "Peers",
+          "Flows",
+          "MoreHosts",
+          "MorePeers",
+          "MoreFlows"
+        ],
+        "properties": {
+          "InternetSummary":{"type":"boolean","description":"Historical topology includes compressed Internet intervals. LAN-only links and exact observation times may be absent. Flows remain detailed where retained."},
+          "WireGuard":{"type":"array","maxItems":32,"description":"Live diagram only. Recent two-way UDP endpoints classified as WireGuard, not authenticated identities.","items":{
+            "type":"object","additionalProperties":false,"required":["Scope","Local","Address","Port","LastSeen","Until"],
+            "properties":{"Scope":{"type":"string"},"Local":{"type":"string"},"Address":{"type":"string"},"Port":{"type":"integer","minimum":1,"maximum":65535},"LastSeen":{"type":"string","format":"date-time"},"Until":{"type":"string","format":"date-time"}}}},
+          "MoreTunnels":{"type":"boolean"},
+          "Profile": {
+            "type":"object","additionalProperties":false,"required":["Start","Seconds","Records","Tracks"],
+            "properties":{
+              "Start":{"type":"string","format":"date-time"},
+              "Seconds":{"type":"integer","minimum":1,"maximum":60},
+              "Records":{"type":"integer","minimum":0},
+              "Protocols":{"type":"object","maxProperties":64,"additionalProperties":{
+                "type":"object","additionalProperties":false,"required":["Download","Upload","Packets"],
+                "properties":{
+                  "Download":{"type":"array","maxItems":60,"items":{"type":"string","pattern":"^[0-9]*$","description":"Bytes, empty when unobserved"}},
+                  "Upload":{"type":"array","maxItems":60,"items":{"type":"string","pattern":"^[0-9]*$","description":"Bytes, empty when unobserved"}},
+                  "Packets":{"type":"string","pattern":"^[0-9]+$"}
+                }
+              }},
+              "BinSeconds":{"type":"integer","minimum":1,"maximum":10080},
+              "Summarized":{"type":"boolean"},
+              "Tracks":{"type":"object","maxProperties":24,"additionalProperties":{
+                "type":"object","additionalProperties":false,"required":["Download","Upload","Packets"],
+                "properties":{
+                  "Download":{"type":"array","maxItems":60,"items":{"type":"string","pattern":"^[0-9]*$","description":"Bytes, empty when unobserved"}},
+                  "Upload":{"type":"array","maxItems":60,"items":{"type":"string","pattern":"^[0-9]*$","description":"Bytes, empty when unobserved"}},
+                  "Packets":{"type":"string","pattern":"^[0-9]+$"}
+                }
+              }}
+            }
+          },
+          "AsOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "Live": {
+            "type": "boolean"
+          },
+          "Hosts": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "Address",
+                "Scope",
+                "Name",
+                "Icon",
+                "Evidence",
+                "LastSeen",
+                "Active",
+                "Manual",
+                "IconKey",
+                "Hardware"
+              ],
+              "properties": {
+                "Address": {
+                  "type": "string"
+                },
+                "Scope": {
+                  "type": "string"
+                },
+                "Name": {
+                  "type": "string"
+                },
+                "Icon": {
+                  "type": "string"
+                },
+                "Evidence": {
+                  "type": "string"
+                },
+                "LastSeen": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "Active": {
+                  "type": "boolean"
+                },
+                "Manual": {
+                  "type": "boolean"
+                },
+                "Alias": {
+                  "description": "Saved name for this dataset, network scope and IP. Takes precedence over the observed Name.",
+                  "type": "string",
+                  "maxLength": 48
+                },
+                "RecentApps": {"type":"array","maxItems":5,"items":{"type":"string","maxLength":96},"description":"Example applications seen in the latest day of device summaries."},
+                "LegacyKey": {"type":"string","pattern":"^[0-9a-f]{64}$","description":"Previous hardware key for migrating unambiguous layout entries. New edits use IconKey scoped to dataset, scope and address."},
+                "Subnet": {"type":"string","description":"Most specific configured local prefix or the guest range"},
+                "AddressKey": {"type":"string","pattern":"^[0-9a-f]{64}$"},
+                "IconKey": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "Hardware": {
+                  "type": "boolean"
+                },
+                "Usage": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "Upload",
+                    "Download",
+                    "Total",
+                    "Sites"
+                  ],
+                  "properties": {
+                    "Upload": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "Download": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "Total": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "Sites": {
+                      "type": "array",
+                      "maxItems": 6,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "Domain",
+                          "Service",
+                          "Upload",
+                          "Download",
+                          "Total",
+                          "Other"
+                        ],
+                        "properties": {
+                          "Domain": {
+                            "type": "string"
+                          },
+                          "Service": {
+                            "type": "string"
+                          },
+                          "Upload": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                          },
+                          "Download": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                          },
+                          "Total": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                          },
+                          "Other": {
+                            "type": "boolean"
+                          },
+                          "Evidence": {
+                            "type": "string"
+                          },
+                          "Icon": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "UnmatchedDomain": {"type":"string","pattern":"^[0-9]+$"},
+                    "ProtocolOnly": {"type":"string","pattern":"^[0-9]+$"},
+                    "NoLabel": {"type":"string","pattern":"^[0-9]+$"},
+                    "Identified": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "Partial": {
+                      "type": "boolean"
+                    },
+                    "Gaps": {
+                      "type": "array",
+                      "maxItems": 10,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "Destination",
+                          "Bytes"
+                        ],
+                        "properties": {
+                          "Destination": {
+                            "type": "string"
+                          },
+                          "Bytes": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                          },
+                          "Provider": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "Peers": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "Scope",
+                "Local",
+                "Address",
+                "Hint",
+                "Internal",
+                "Out",
+                "In",
+                "LastSeen"
+              ],
+              "properties": {
+                "Scope": {
+                  "type": "string"
+                },
+                "Local": {
+                  "type": "string"
+                },
+                "Address": {
+                  "type": "string"
+                },
+                "ObservedName": {
+                  "type": "string",
+                  "description": "Single domain observed for this scoped address pair within the selected interval. Does not identify every flow."
+                },
+                "Shared": {
+                  "type": "boolean",
+                  "description": "Multiple distinct domains were observed for the same scoped pair."
+                },
+                "Hint": {
+                  "type": "string"
+                },
+                "Internal": {
+                  "type": "boolean"
+                },
+                "Out": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "In": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "LastSeen": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "Flows": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "From",
+                "To",
+                "Scope",
+                "Direction",
+                "Protocol",
+                "Bytes",
+                "Packets",
+                "Domain",
+                "Service",
+                "Category",
+                "Port",
+                "End",
+                "Summary"
+              ],
+              "properties": {
+                "From": {
+                  "type": "string"
+                },
+                "To": {
+                  "type": "string"
+                },
+                "Scope": {
+                  "type": "string"
+                },
+                "Direction": {
+                  "type": "string"
+                },
+                "Protocol": {
+                  "type": "string"
+                },
+                "Country": {
+                  "type": "string"
+                },
+                "ProfileType": {"type":"string","description":"Traffic profile group, when requested."},
+                "FromName":{"type":"string"}, "ToName":{"type":"string"},
+                "ApplicationProtocol": {
+                  "type": "string",
+                  "description": "Observed or port-inferred protocol. A question mark means inferred."
+                },
+                "Bytes": {
+                  "type": "string"
+                },
+                "Packets": {
+                  "type": "string"
+                },
+                "Domain": {
+                  "type": "string"
+                },
+                "Service": {
+                  "type": "string"
+                },
+                "Category": {
+                  "type": "string"
+                },
+                "Port": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 65535
+                },
+                "End": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "Summary": {
+                  "type": "boolean"
+                },
+                "Frame": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "Device",
+                    "Conversation",
+                    "Number"
+                  ],
+                  "properties": {
+                    "Device": {
+                      "type": "string"
+                    },
+                    "Conversation": {
+                      "type": "string"
+                    },
+                    "Number": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                },
+                "Method": {"type":"string","description":"Source of the recorded label, including TLS SNI, QUIC SNI, HTTP Host, DNS or nDPI when available."},
+                "Confidence": {"type":"string","enum":["Assigned","Observed","Probable","Classified","Reported","Unverified","Unknown"],"description":"Evidence quality for the label. A traffic pattern estimate is separate."},
+                "Evidence": {
+                  "type": "string"
+                },
+                "Provider": {
+                  "type": "string"
+                },
+                "Activity": {
+                  "description": "Optional heuristic or Learn estimate. Never a service label or accounting input.",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "MoreHosts": {
+            "type": "boolean"
+          },
+          "MorePeers": {
+            "type": "boolean"
+          },
+          "MoreFlows": {
+            "type": "boolean"
+          },
+          "Usage": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "Upload",
+              "Download",
+              "Total",
+              "Sites"
+            ],
+            "properties": {
+              "Upload": {
+                "type": "string",
+                "pattern": "^[0-9]+$"
+              },
+              "Download": {
+                "type": "string",
+                "pattern": "^[0-9]+$"
+              },
+              "Total": {
+                "type": "string",
+                "pattern": "^[0-9]+$"
+              },
+              "Sites": {
+                "type": "array",
+                "maxItems": 42,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "Domain",
+                    "Service",
+                    "Upload",
+                    "Download",
+                    "Total",
+                    "Other"
+                  ],
+                  "properties": {
+                    "Domain": {
+                      "type": "string"
+                    },
+                    "Service": {
+                      "type": "string"
+                    },
+                    "Upload": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "Download": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "Total": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "Other": {
+                      "type": "boolean"
+                    },
+                    "Evidence": {
+                      "type": "string"
+                    },
+                    "Icon": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "UnmatchedDomain": {"type":"string","pattern":"^[0-9]+$"},
+              "ProtocolOnly": {"type":"string","pattern":"^[0-9]+$"},
+              "NoLabel": {"type":"string","pattern":"^[0-9]+$"},
+              "Identified": {
+                "type": "string",
+                "pattern": "^[0-9]+$"
+              },
+              "Partial": {
+                "type": "boolean"
+              },
+              "Gaps": {
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "Destination",
+                    "Bytes"
+                  ],
+                  "properties": {
+                    "Destination": {
+                      "type": "string"
+                    },
+                    "Bytes": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    },
+                    "Provider": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Plugin": {
+        "type": "object",
+        "properties": {
+          "ID": {
+            "type": "string"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Version": {
+            "type": "string"
+          },
+          "Description": {
+            "type": "string"
+          },
+          "State": {
+            "type": "string"
+          },
+          "Installed": {
+            "type": "boolean"
+          },
+          "Enabled": {
+            "type": "boolean"
+          },
+          "Local": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ID",
+          "Name",
+          "Version",
+          "Description",
+          "State",
+          "Installed",
+          "Enabled",
+          "Local"
+        ]
+      },
+      "SharedDiagram": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "groups",
+          "devices"
+        ],
+        "properties": {
+          "vpn":{"type":"array","maxItems":16,"items":{"type":"string","description":"Canonical private IPv4 prefix /16 to /32"}},
+          "space":{"type":"object","description":"Preferred grid area for unplaced main devices. The box must fit the 64 by 128 grid.","additionalProperties":false,"required":["x","y","columns","rows"],"properties":{"x":{"type":"integer","minimum":0,"maximum":63},"y":{"type":"integer","minimum":0,"maximum":127},"columns":{"type":"integer","minimum":1,"maximum":64},"rows":{"type":"integer","minimum":1,"maximum":128}}},
+          "positions":{"type":"object","propertyNames":{"pattern":"^[a-f0-9]{64}$"},"maxProperties":1024,"additionalProperties":{"type":"object","additionalProperties":false,"required":["x","y"],"properties":{"x":{"type":"integer","minimum":0,"maximum":63},"y":{"type":"integer","minimum":0,"maximum":127}}}},
+          "order": {
+            "type": "array", "maxItems": 1024, "uniqueItems": true,
+            "description": "Workspace device order by opaque device key. Group and member arrays define their own order.",
+            "items": {"type": "string","pattern":"^[a-f0-9]{64}$"}
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "icon",
+                "members",
+                "route"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 48
+                },
+                "icon": {
+                  "type": "string"
+                },
+                "route": {
+                  "type": "boolean"
+                },
+                "columns":{"type":"integer","minimum":0,"maximum":12},
+                "rows":{"type":"integer","minimum":0,"maximum":32},
+                "position":{"type":"object","additionalProperties":false,"required":["x","y"],"properties":{"x":{"type":"integer","minimum":0,"maximum":63},"y":{"type":"integer","minimum":0,"maximum":127}}},
+                "gateway": {
+                  "description": "Optional parent device key. Must be in members. Diagram only.",
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "members": {
+                  "type": "array",
+                  "maxItems": 512,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                }
+              }
+            },
+            "maxItems": 64
+          },
+          "devices": {
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "maxProperties": 1024,
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "guest": {"type":"boolean","description":"Visual placement in Guest only. Network assignment is unchanged."},
+                "name": {
+                  "type": "string",
+                  "maxLength": 48
+                },
+                "icon": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "lanSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-wirehound"
+      },
+      "localSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "wirehound_session"
+      }
+    }
+  }
+}

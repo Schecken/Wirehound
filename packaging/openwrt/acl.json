@@ -1,0 +1,10 @@
+{
+  "luci-app-wirehound": {
+    "description": "Configure Wirehound monitoring",
+    "read": {
+      "uci": ["wirehound"],
+      "ubus": { "service": ["list"], "network.interface.lan": ["status"] }
+    },
+    "write": { "uci": ["wirehound"] }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "admin/services/wirehound": {
+    "title": "Wirehound",
+    "order": 65,
+    "action": { "type": "view", "path": "wirehound" },
+    "depends": { "acl": ["luci-app-wirehound"], "uci": { "wirehound": true } }
+  }
+}

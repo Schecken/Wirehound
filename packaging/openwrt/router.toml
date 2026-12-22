@@ -1,0 +1,9 @@
+profile = "lite"
+[server]
+refresh_seconds = 15
+[history]
+metadata_mib = 32
+detail_hours = 1
+summary_days = 1
+alert_days = 1
+finest_rollup_minutes = 5

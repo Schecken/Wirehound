@@ -1,0 +1,7 @@
+{
+  "Rules": [
+    {"ID":"privacy-local","Kind":"local-only","Revision":1,"Severity":4,"Enabled":true,"WindowMinutes":10},
+    {"ID":"privacy-tracker","Kind":"tracker","Value":"metrics.test","Revision":1,"Severity":2,"Enabled":true,"WindowMinutes":15},
+    {"ID":"privacy-http","Kind":"cleartext","Value":"HTTP","Revision":1,"Severity":3,"Enabled":true,"WindowMinutes":15}
+  ]
+}

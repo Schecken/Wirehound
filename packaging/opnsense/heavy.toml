@@ -1,0 +1,11 @@
+profile = "heavy"
+[server]
+listen = "127.0.0.1:8787"
+refresh_seconds = 2
+[history]
+metadata_mib = 2048
+[recording]
+enabled = false
+ring_mib = 0
+[delivery]
+enabled = false

@@ -40,13 +40,13 @@ Start a movie on your TV. Select it on the diagram to see its connections, name 
 
 ## Install Wirehound
 
-[Stable release and verification instructions](https://github.com/Schecken/Wirehound/releases/tag/v1.0.0) · [Illustrated guides](https://schecken.github.io/Wirehound/guides/)
+[Latest release and verification instructions](https://github.com/Schecken/Wirehound/releases/latest) · [Illustrated guides](https://schecken.github.io/Wirehound/guides/)
 
-This branch includes newer features and test-router packages. Verify downloads before installing.
+[Linux x86-64](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-1.0.0-linux-amd64.tar.gz) · [Linux ARM64](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-1.0.0-linux-arm64.tar.gz) · [macOS Apple silicon](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-1.0.0-darwin-arm64.tar.gz) · [FreeBSD x86-64](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-1.0.0-freebsd-amd64.tar.gz) · [Checksums](https://github.com/Schecken/Wirehound/releases/latest/download/SHA256SUMS)
 
 - **Computer** — [Run the sample](docs/quickstart.md#first-run) or [build from source](docs/dashboard.md#install-wirehound).
-- **OPNsense** — Follow the [installation and recovery guide](packaging/opnsense/README.md), then open **Services → Wirehound**.
-- **GL.iNet and OpenWrt** — [Download Wirehound Setup](https://schecken.github.io/Wirehound/releases/router-setup/Wirehound-Setup) and follow the [illustrated guide](packaging/openwrt/START-HERE.md). The wizard checks compatibility and backs up settings. Your existing firmware stays in place. [Manual packages](packaging/openwrt/START-HERE.md#manual-installation) are also available.
+- **OPNsense** — [Download the amd64 plugin](https://github.com/Schecken/Wirehound/releases/latest/download/os-wirehound-1.0.0_18.pkg). Follow the [installation and recovery guide](packaging/opnsense/README.md), then open **Services → Wirehound**.
+- **GL.iNet and OpenWrt** — [Download Wirehound Setup](https://github.com/Schecken/Wirehound/releases/latest/download/Wirehound-Setup) and follow the [illustrated guide](packaging/openwrt/START-HERE.md). The wizard checks compatibility and backs up settings. Your existing firmware stays in place. [Manual packages](packaging/openwrt/START-HERE.md#manual-installation) are also available.
 
 On routers using RAM storage, restarting the router clears history. [Check your storage and backup options](docs/privacy.md).
 

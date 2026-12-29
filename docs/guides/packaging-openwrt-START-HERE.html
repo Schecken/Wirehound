@@ -6,9 +6,9 @@
 <main><nav><a href="index.html">← All guides</a><div class="toc"><a href="#downloads">Downloads</a><a href="#guided-installation">Guided installation</a><a href="#uninstall-with-the-wizard">Uninstall with the wizard</a><a href="#manual-installation">Manual installation</a><a href="#1-choose-one-edition">1. Choose one edition</a><a href="#2-get-ready">2. Get ready</a><a href="#3-install-the-package">3. Install the package</a><a href="#4-open-the-dashboard-and-check-traffic">4. Open the dashboard and check traffic</a><a href="#5-stop-or-remove-it">5. Stop or remove it</a></div><details><summary>On this page</summary><a href="#downloads">Downloads</a><a href="#guided-installation">Guided installation</a><a href="#uninstall-with-the-wizard">Uninstall with the wizard</a><a href="#manual-installation">Manual installation</a><a href="#1-choose-one-edition">1. Choose one edition</a><a href="#2-get-ready">2. Get ready</a><a href="#3-install-the-package">3. Install the package</a><a href="#4-open-the-dashboard-and-check-traffic">4. Open the dashboard and check traffic</a><a href="#5-stop-or-remove-it">5. Stop or remove it</a></details></nav><article><h1 id="install-wirehound-on-a-test-router">Install Wirehound on a test router</h1>
 <p>Wirehound adds a dashboard to your existing firmware. <strong>Never upload a package to Firmware Upgrade or Restore.</strong> Use a spare router. Keep your main gateway running.</p>
 <h2 id="downloads">Downloads</h2>
-<p><strong><a href="../releases/router-setup/Wirehound-Setup">Download Wirehound Setup for Linux x86-64</a></strong> · <a href="../releases/router-setup/SHA256SUMS">Check file hashes</a> · <a href="#manual-installation">Manual packages</a></p>
+<p><strong><a href="https://github.com/Schecken/Wirehound/releases/latest/download/Wirehound-Setup">Download Wirehound Setup for Linux x86-64</a></strong> · <a href="https://github.com/Schecken/Wirehound/releases/latest/download/SHA256SUMS">Check file hashes</a> · <a href="#manual-installation">Manual packages</a></p>
 <p>Get <strong>one file</strong> for installation and removal. Choose <strong>Raw</strong> if you see a preview. Run <code>sha256sum Wirehound-Setup</code> in the download folder. Compare the result with a trusted copy of the checksums before running Setup. There’s no public package feed.</p>
-<p><a href="../releases/router-setup/THIRD_PARTY_NOTICES.txt">Third-party notices</a></p>
+<p><a href="https://github.com/Schecken/Wirehound/releases/latest/download/THIRD_PARTY_NOTICES.txt">Third-party notices</a></p>
 <h2 id="guided-installation">Guided installation</h2>
 <p>You need a Linux x86-64 computer with OpenSSH and a compatible <strong>opkg</strong> router. This download covers the two <a href="#manual-installation">listed architectures</a>. Use the <a href="packaging-openwrt-lab-INSTALL.html">APK lab instructions</a> for apk instead.</p>
 <h3 id="1-open-the-wizard">1. Open the wizard</h3>
@@ -45,6 +45,7 @@
 <p><a href="files/docs/showcase/setup-uninstall.png" title="Open full-size screenshot"><img alt="Uninstall confirmation with the router, edition, Cancel, and Back up and uninstall" loading="lazy" src="files/docs/showcase/setup-uninstall.png"/></a></p>
 <p>Recording stops and settings remain disabled. History stays on the router, outside the backup. Save RAM history before rebooting. Retained settings block a fresh wizard install. Review them before reinstalling manually. Managed lab users must use their <a href="packaging-openwrt-lab-INSTALL.html">original installer</a>.</p>
 <h2 id="manual-installation">Manual installation</h2>
+<p><a href="https://github.com/Schecken/Wirehound/releases/latest">All architectures and OpenWrt APK pairs</a></p>
 <p>Match the exact architecture from <code>opkg print-architecture</code> and the installed firmware. Choose <strong>one</strong> edition. GL.iNet SDK4 in Router mode uses one plug-in. Stock OpenWrt with LuCI needs both files, even on GL.iNet hardware.</p>
 <div class="scroll" tabindex="0"><table>
 <thead>
@@ -58,26 +59,26 @@
 <tr>
 <td>GL.iNet</td>
 <td><code>aarch64_cortex-a53_neon-vfpv4</code></td>
-<td><a href="../releases/router-setup/aarch64_cortex-a53_neon-vfpv4/gl/wirehound-gl_1.0.0-7_aarch64_cortex-a53_neon-vfpv4.ipk">GL.iNet plug-in</a></td>
+<td><a href="https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-gl_1.0.0-7_aarch64_cortex-a53_neon-vfpv4.ipk">GL.iNet plug-in</a></td>
 </tr>
 <tr>
 <td>Standard OpenWrt</td>
 <td><code>aarch64_cortex-a53_neon-vfpv4</code></td>
-<td><a href="../releases/router-setup/aarch64_cortex-a53_neon-vfpv4/stock/wirehound_1.0.0-14_aarch64_cortex-a53_neon-vfpv4.ipk">Wirehound</a> + <a href="../releases/router-setup/aarch64_cortex-a53_neon-vfpv4/stock/luci-app-wirehound_1.0.0-14_all.ipk">LuCI controls</a></td>
+<td><a href="https://github.com/Schecken/Wirehound/releases/latest/download/wirehound_1.0.0-14_aarch64_cortex-a53_neon-vfpv4.ipk">Wirehound</a> + <a href="https://github.com/Schecken/Wirehound/releases/latest/download/luci-app-wirehound_1.0.0-14_all.ipk">LuCI controls</a></td>
 </tr>
 <tr>
 <td>GL.iNet</td>
 <td><code>x86_64</code></td>
-<td><a href="../releases/router-setup/x86_64/gl/wirehound-gl_1.0.0-7_x86_64.ipk">GL.iNet plug-in</a></td>
+<td><a href="https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-gl_1.0.0-7_x86_64.ipk">GL.iNet plug-in</a></td>
 </tr>
 <tr>
 <td>Standard OpenWrt</td>
 <td><code>x86_64</code></td>
-<td><a href="../releases/router-setup/x86_64/stock/wirehound_1.0.0-14_x86_64.ipk">Wirehound</a> + <a href="../releases/router-setup/x86_64/stock/luci-app-wirehound_1.0.0-14_all.ipk">LuCI controls</a></td>
+<td><a href="https://github.com/Schecken/Wirehound/releases/latest/download/wirehound_1.0.0-14_x86_64.ipk">Wirehound</a> + <a href="https://github.com/Schecken/Wirehound/releases/latest/download/luci-app-wirehound_1.0.0-14_all.ipk">LuCI controls</a></td>
 </tr>
 </tbody>
 </table></div>
-<p>Verify the files against <a href="../releases/router-setup/SHA256SUMS">SHA256SUMS</a>. For APK-based lab routers, see the <a href="packaging-openwrt-lab-INSTALL.html">lab installation guide</a>.</p>
+<p>Verify the files against <a href="https://github.com/Schecken/Wirehound/releases/latest/download/SHA256SUMS">SHA256SUMS</a>. For APK-based lab routers, see the <a href="packaging-openwrt-lab-INSTALL.html">lab installation guide</a>.</p>
 <p><a href="packaging-openwrt-wizard-README.html">Build and test the desktop wizard</a>.</p>
 <h2 id="1-choose-one-edition">1. Choose one edition</h2>
 <p>Check <a href="packaging-openwrt-glinet-README.html">GL.iNet hardware notes</a> or <a href="packaging-openwrt-README.html">stock OpenWrt requirements</a>. If no row matches, stop. Never force an architecture or dependency mismatch.</p>

@@ -1,6 +1,6 @@
 # Wirehound for the GL.iNet Admin Panel
 
-**[Download Wirehound Setup](../../../docs/releases/router-setup/Wirehound-Setup)** · [Manual IPKs](../../../packaging/openwrt/START-HERE.md#manual-installation)
+**[Download Wirehound Setup](https://github.com/Schecken/Wirehound/releases/latest/download/Wirehound-Setup)** · [Manual IPKs](../../../packaging/openwrt/START-HERE.md#manual-installation)
 
 Use [one GL.iNet plug-in](../START-HERE.md) on SDK4 firmware in Router mode. It includes the monitor, dashboard, Vue 2 settings page, and OUI RPC module. No LuCI required.
 

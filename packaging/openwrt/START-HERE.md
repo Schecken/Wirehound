@@ -4,11 +4,11 @@ Wirehound adds a dashboard to your existing firmware. **Never upload a package t
 
 ## Downloads
 
-**[Download Wirehound Setup for Linux x86-64](../../docs/releases/router-setup/Wirehound-Setup)** · [Check file hashes](../../docs/releases/router-setup/SHA256SUMS) · [Manual packages](#manual-installation)
+**[Download Wirehound Setup for Linux x86-64](https://github.com/Schecken/Wirehound/releases/latest/download/Wirehound-Setup)** · [Check file hashes](https://github.com/Schecken/Wirehound/releases/latest/download/SHA256SUMS) · [Manual packages](#manual-installation)
 
 Get **one file** for installation and removal. Choose **Raw** if you see a preview. Run `sha256sum Wirehound-Setup` in the download folder. Compare the result with a trusted copy of the checksums before running Setup. There’s no public package feed.
 
-[Third-party notices](../../docs/releases/router-setup/THIRD_PARTY_NOTICES.txt)
+[Third-party notices](https://github.com/Schecken/Wirehound/releases/latest/download/THIRD_PARTY_NOTICES.txt)
 
 ## Guided installation
 
@@ -70,16 +70,18 @@ Recording stops and settings remain disabled. History stays on the router, outsi
 
 ## Manual installation
 
+[All architectures and OpenWrt APK pairs](https://github.com/Schecken/Wirehound/releases/latest)
+
 Match the exact architecture from `opkg print-architecture` and the installed firmware. Choose **one** edition. GL.iNet SDK4 in Router mode uses one plug-in. Stock OpenWrt with LuCI needs both files, even on GL.iNet hardware.
 
 | Firmware | Exact architecture | Manual packages |
 | --- | --- | --- |
-| GL.iNet | `aarch64_cortex-a53_neon-vfpv4` | [GL.iNet plug-in](../../docs/releases/router-setup/aarch64_cortex-a53_neon-vfpv4/gl/wirehound-gl_1.0.0-7_aarch64_cortex-a53_neon-vfpv4.ipk) |
-| Standard OpenWrt | `aarch64_cortex-a53_neon-vfpv4` | [Wirehound](../../docs/releases/router-setup/aarch64_cortex-a53_neon-vfpv4/stock/wirehound_1.0.0-14_aarch64_cortex-a53_neon-vfpv4.ipk) + [LuCI controls](../../docs/releases/router-setup/aarch64_cortex-a53_neon-vfpv4/stock/luci-app-wirehound_1.0.0-14_all.ipk) |
-| GL.iNet | `x86_64` | [GL.iNet plug-in](../../docs/releases/router-setup/x86_64/gl/wirehound-gl_1.0.0-7_x86_64.ipk) |
-| Standard OpenWrt | `x86_64` | [Wirehound](../../docs/releases/router-setup/x86_64/stock/wirehound_1.0.0-14_x86_64.ipk) + [LuCI controls](../../docs/releases/router-setup/x86_64/stock/luci-app-wirehound_1.0.0-14_all.ipk) |
+| GL.iNet | `aarch64_cortex-a53_neon-vfpv4` | [GL.iNet plug-in](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-gl_1.0.0-7_aarch64_cortex-a53_neon-vfpv4.ipk) |
+| Standard OpenWrt | `aarch64_cortex-a53_neon-vfpv4` | [Wirehound](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound_1.0.0-14_aarch64_cortex-a53_neon-vfpv4.ipk) + [LuCI controls](https://github.com/Schecken/Wirehound/releases/latest/download/luci-app-wirehound_1.0.0-14_all.ipk) |
+| GL.iNet | `x86_64` | [GL.iNet plug-in](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-gl_1.0.0-7_x86_64.ipk) |
+| Standard OpenWrt | `x86_64` | [Wirehound](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound_1.0.0-14_x86_64.ipk) + [LuCI controls](https://github.com/Schecken/Wirehound/releases/latest/download/luci-app-wirehound_1.0.0-14_all.ipk) |
 
-Verify the files against [SHA256SUMS](../../docs/releases/router-setup/SHA256SUMS). For APK-based lab routers, see the [lab installation guide](lab/INSTALL.md).
+Verify the files against [SHA256SUMS](https://github.com/Schecken/Wirehound/releases/latest/download/SHA256SUMS). For APK-based lab routers, see the [lab installation guide](lab/INSTALL.md).
 
 [Build and test the desktop wizard](wizard/README.md).
 

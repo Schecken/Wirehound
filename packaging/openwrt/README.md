@@ -1,6 +1,6 @@
 # Wirehound for OpenWrt and GL.iNet
 
-**[Download Wirehound Setup](../../docs/releases/router-setup/Wirehound-Setup)** · [Manual IPKs](../../packaging/openwrt/START-HERE.md#manual-installation)
+**[Download Wirehound Setup](https://github.com/Schecken/Wirehound/releases/latest/download/Wirehound-Setup)** · [Manual IPKs](../../packaging/openwrt/START-HERE.md#manual-installation)
 
 Use a **spare router or isolated VM**. Choose [Wirehound Setup](START-HERE.md) on Linux for a guided opkg install or removal. Enter the LAN address and select **Check router**. The package leaves firmware intact.
 

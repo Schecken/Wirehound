@@ -2,6 +2,10 @@
 
 This local FreeBSD amd64 package adds **Services → Wirehound**. The standalone executable does not add this page. Use an isolated test appliance first. Verify the package and keep a separate [history backup](../../docs/heavy-reference.md#capacity-and-confirmed-recovery-copies) before upgrades.
 
+[Download the amd64 package](https://github.com/Schecken/Wirehound/releases/latest/download/os-wirehound-1.0.0_18.pkg) · [Verify the download](https://github.com/Schecken/Wirehound/releases/latest)
+
+The public build includes Applications and Athar. Suricata and nDPI engines are separate.
+
 ## Firmware plugin installation
 
 **Fresh lab install from a file** · On a disposable, disconnected OPNsense guest with no previous installation or history, verify the package signature and firmware compatibility. As root, run `pkg add ./os-wirehound-VERSION.pkg` using the actual filename. Open **Services → Wirehound**. For existing installations, follow the [backup and recovery procedure](../../docs/heavy-reference.md#setup-and-recovery) before changing packages.

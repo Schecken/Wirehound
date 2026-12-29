@@ -75,6 +75,7 @@ def build(root, site):
         links = "".join(f'<a href="{pages[root / p]}">{label}</a>' for p, label in group.items())
         sections.append(f"<section><h2>{title}</h2>{links}</section>")
     intro = '<p class="label">Wirehound guides</p><h1>What do you want to do?</h1>'
+    intro += '<p><a href="https://github.com/Schecken/Wirehound/releases/latest">Download the latest release and verify your files →</a></p>'
     featured = [
         ("dashboard", "wires", "Find your devices"),
         ("daily-report", "guide/lagoon", "Compare traffic"),

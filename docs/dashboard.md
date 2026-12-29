@@ -155,7 +155,7 @@ CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" -o bin/wirehou
 Open the printed address on the same computer and enter the one-time code. Expect 5,500 bytes. Stop with Ctrl+C. See [first run and live capture](quickstart.md).
 
 - **OPNsense** · [Configure Services → Wirehound](../packaging/opnsense/README.md). Start with Applications only. Check [gateway load](11-operator.md#what-can-affect-the-gateway) before full inspection.
-- **GL.iNet and OpenWrt** · [Download Wirehound Setup](releases/router-setup/Wirehound-Setup) and follow the [illustrated guide](../packaging/openwrt/START-HERE.md). Choose one edition for your existing firmware. RAM history disappears on reboot. [Manual IPKs](../packaging/openwrt/START-HERE.md#manual-installation)
+- **GL.iNet and OpenWrt** · [Download Wirehound Setup](https://github.com/Schecken/Wirehound/releases/latest/download/Wirehound-Setup) and follow the [illustrated guide](../packaging/openwrt/START-HERE.md). Choose one edition for your existing firmware. RAM history disappears on reboot. [Manual IPKs](../packaging/openwrt/START-HERE.md#manual-installation)
 
 ## Compare profiles
 

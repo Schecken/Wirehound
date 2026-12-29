@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Automated stock OpenWrt installer · Wirehound</title><link rel="stylesheet" href="guide.css">
+<header><a href="../index.html"><img src="hound.svg" alt="" width="35"> Wirehound</a>
+<a href="index.html">Guides</a><a href="../index.html#start">Get started</a></header>
+<main><nav><a href="index.html">← All guides</a><div class="toc"><a href="#run-on-a-clean-lab-guest">Run on a clean lab guest</a><a href="#first-run-setup">First-run setup</a><a href="#service-health-and-updates">Service health and updates</a><a href="#commands">Commands</a><a href="#compatibility-and-release-preparation">Compatibility and release preparation</a></div><details><summary>On this page</summary><a href="#run-on-a-clean-lab-guest">Run on a clean lab guest</a><a href="#first-run-setup">First-run setup</a><a href="#service-health-and-updates">Service health and updates</a><a href="#commands">Commands</a><a href="#compatibility-and-release-preparation">Compatibility and release preparation</a></details></nav><article><h1 id="automated-stock-openwrt-installer">Automated stock OpenWrt installer</h1>
+<p>For managed stock OpenWrt packages on an isolated simulated WAN. For a spare opkg router, use <a href="packaging-openwrt-START-HERE.html">Wirehound Setup</a>.</p>
+<h2 id="run-on-a-clean-lab-guest">Run on a clean lab guest</h2>
+<p>Log in over SSH as root. Use a trusted copy of <code>install.sh</code> from the build workstation or verify the downloaded file against the workstation's SHA-256 digest. Use the generated checksum for your snapshot. From the verified installer directory, run <code>sh install.sh install</code>.</p>
+<h2 id="first-run-setup">First-run setup</h2>
+<p>A fresh install leaves monitoring disabled. Sign into LuCI over trusted HTTPS and open <strong>Services → Wirehound</strong>. Refresh LuCI if the menu is absent.</p>
+<p><a href="files/docs/showcase/guide/setup-luci.png" title="Open full-size screenshot"><img alt="OpenWrt first-run screen with Continue and Set up later controls" loading="lazy" src="files/docs/showcase/guide/setup-luci.png"/></a></p>
+<ol>
+<li>Choose <strong>Set up later</strong> to leave monitoring off, or review firmware, RAM, and possible offload gaps.</li>
+<li>Select a private, active IPv4 network (/24 to /30). Guest networks require router-only access.</li>
+<li>Choose temporary RAM or a mounted ext4 or F2FS drive under <code>/mnt</code> with at least 768 MiB free. For <a href="packaging-openwrt-README.html#encrypted-history">Encrypted LUKS</a>, use a compatible release and unlock the drive first. Configure mounting before startup. Missing drive? Restore the mount, run <code>/etc/init.d/wirehound restart</code>, and verify the path.</li>
+<li>Choose a free port (1024–65535). Use <a href="packaging-openwrt-START-HERE.html#4-open-the-dashboard-and-check-traffic">SSH access</a> or, on the main LAN with trusted HTTPS LuCI and Web Crypto, <strong>Password · HTTPS</strong>. Enter 12 or more characters (128 UTF-8 bytes maximum) twice. Verify the dashboard certificate before sign-in.</li>
+<li>Select <strong>Start monitoring</strong>, then <strong>Manage Wirehound</strong>. On failure, setup attempts to restore prior settings and boot state. Reload before retrying.</li>
+</ol>
+<p>For a fresh loopback install without the wizard, use <code>sh install.sh install --start</code>. Tunnel port 8787 and read the one-time code privately from <code>/tmp/wirehound-run/access</code>.</p>
+<h2 id="service-health-and-updates">Service health and updates</h2>
+<p>In <strong>Services → Wirehound</strong>, check the interface, RAM, history space, boot setting, and dashboard. Check traffic and losses separately.</p>
+<ul>
+<li><strong>Check for updates</strong> verifies signed metadata on demand and compares both installed versions with the receipt. A failed check leaves update availability unknown.</li>
+<li><strong>Update to …</strong> pauses monitoring. Save or revert edits, back up data, confirm the version, and keep power connected. Allow extra time on emulated ARM64.</li>
+<li><strong>Roll back to …</strong> requires a guarded installer, compatible settings, and a previous receipt. LuCI never substitutes removal.</li>
+</ul>
+<p>On lost contact, reload and verify the service, revision, and dashboard before retrying. Use <code>ubus call wirehound.manage health</code> or a verified <code>sh install.sh check</code> over SSH.</p>
+<p>LuCI updates packages only. To update the installer too, use the new release’s verified <code>sh install.sh upgrade</code>. Use SSH for managed removal and for upgrades from older builds without the controls. Keep manual packages on their original workflow.</p>
+<h3 id="rollback-protection">Rollback protection</h3>
+<p>Package updates alone cannot protect an older installer. Even a same-version upgrade leaves it unchanged. Use a verified guarded installer over SSH. Never edit the guard marker.</p>
+<p>Apply or revert edits first. The guard checks saved settings before staging and again before changing packages. Revision 8 cannot read <code>luks:</code> selections. Only <code>1.0.0-9</code> and <code>1.0.0-r9</code> are recognised rollback targets for encrypted history. Unknown targets stay blocked. Restore the original unlocked mount. Never bypass refusal by switching storage. Verify service and dashboard afterwards.</p>
+<h2 id="commands">Commands</h2>
+<p>Run these from the directory containing the verified installer. The example download directory is temporary and disappears on reboot.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sh install.sh check</code></td>
+<td>Reports firmware, CPU and package target, RAM, free space and installed revisions. Checks local prerequisites without registering a feed or downloading packages.</td>
+</tr>
+<tr>
+<td><code>sh install.sh install</code></td>
+<td>Registers the platform key and feed, installs the core and LuCI pair and verifies the executable and UI files. Repeating it checks the managed version.</td>
+</tr>
+<tr>
+<td><code>sh install.sh install --start</code></td>
+<td>Also enables monitoring now and at boot on a fresh install and checks the loopback dashboard.</td>
+</tr>
+<tr>
+<td><code>sh install.sh upgrade</code></td>
+<td>Uses the <strong>new release's verified installer</strong>. Stages both revisions before stopping the old process. Preserves existing UCI settings and verifies the dashboard if the service was running.</td>
+</tr>
+<tr>
+<td><code>sh install.sh rollback</code></td>
+<td>Reinstalls a compatible previous managed pair with current settings. Without a previous receipt, the direct command still acts as uninstall for verified RAM or plain storage. The guard refuses this fallback for encrypted or unreadable settings. Use explicit uninstall for intentional removal.</td>
+</tr>
+<tr>
+<td><code>sh install.sh uninstall</code></td>
+<td>Stops and removes the pair and removes only unchanged feed and key files created by this installer. Keeps settings disabled and leaves history and external volumes intact.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Keep both releases on the private feed. The installer tracks one previous release under <code>/etc/wirehound-installer</code> and refuses unmanaged or externally changed versions. Rollback does not restore databases. Keep an independent snapshot.</p>
+<p>If recovery fails, inspect the staging directory before rebooting. Power loss or interruption may require snapshot recovery. Never force architecture or bypass signature checks.</p>
+<h2 id="compatibility-and-release-preparation">Compatibility and release preparation</h2>
+<p>Requires LuCI, 208 MiB kernel-reported RAM, 80 MiB available, 36 MiB free on root, and 40 MiB in temporary storage. Lab targets are 24.10.8 x86-64 opkg and 25.12.7 x86-64 or ARM SystemReady armv8 apk. Other ARM64 targets, GL.iNet bundles, and conflicting keys are unsupported.</p>
+<p><a href="packaging-openwrt-lab-README.html#prepare-a-snapshot">Check release compatibility</a> first. To generate only the installer from a verified snapshot, run</p>
+<pre><code class="language-sh">python3 packaging/openwrt/lab/installer.py /path/to/snapshot /path/to/new/install.sh
+</code></pre>
+<p>Keep the trusted checksum. Each architecture directory needs <code>install.sh</code> and an immutable <code>releases/VERSION/</code> containing the matching index, signature if applicable, and both packages. Use native version spelling (<code>1.0.0-r8</code> for APK or <code>1.0.0-8</code> for IPK). Carry forward previous directories. Keep the normal current index and packages at the feed root for package discovery.</p><footer><a href="index.html">All guides</a><a href="#">Back to top ↑</a></footer></article></main></html>

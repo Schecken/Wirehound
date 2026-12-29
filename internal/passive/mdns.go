@@ -8,27 +8,29 @@ import (
 	"golang.org/x/net/dns/dnsmessage"
 )
 
-// Accept only a complete, bounded local announcement containing an SRV
-// record and an address for its target that agrees with the packet source.
-// Never treat an ordinary question or another host's advertisement as proof.
-func announcedRole(b []byte, src netip.Addr) string {
+// Decode the bounded announcement once for both device role and hostname.
+// A matching address is required for either hint. An additional address
+// alone is insufficient unless a service in this response names its owner.
+func announcedDevice(b []byte, src netip.Addr) (role, host string) {
 	if len(b) < 12 || len(b) > 2048 {
-		return ""
+		return "", ""
 	}
 	count := 0
 	for i := 4; i < 12; i += 2 {
 		count += int(binary.BigEndian.Uint16(b[i:]))
 	}
 	if count > 32 {
-		return ""
+		return "", ""
 	}
 	var msg dnsmessage.Message
 	if msg.Unpack(b) != nil || !msg.Response || msg.Truncated || msg.OpCode != 0 || msg.RCode != 0 {
-		return ""
+		return "", ""
 	}
 	records := append(msg.Answers, msg.Additionals...)
+	// Only record names whose A or AAAA address matches the sender.
+	// Mark direct answers immediately, then check SRV targets in either order.
 	addresses := map[string]bool{}
-	for _, rr := range records {
+	for i, rr := range records {
 		if rr.Header.Class&0x7fff != dnsmessage.ClassINET || rr.Header.TTL == 0 {
 			continue
 		}
@@ -40,16 +42,24 @@ func announcedRole(b []byte, src netip.Addr) string {
 			addr = netip.AddrFrom16(a.AAAA)
 		}
 		if addr.IsValid() && addr == src {
-			addresses[strings.ToLower(rr.Header.Name.String())] = true
+			name := strings.ToLower(rr.Header.Name.String())
+			addresses[name] = addresses[name] || i < len(msg.Answers)
 		}
 	}
-	role := ""
+	conflict := false
 	for _, rr := range records {
 		v, ok := rr.Body.(*dnsmessage.SRVResource)
-		if !ok || v.Port == 0 || rr.Header.Class&0x7fff != dnsmessage.ClassINET || rr.Header.TTL == 0 || !addresses[strings.ToLower(v.Target.String())] {
+		if !ok || v.Port == 0 || rr.Header.Class&0x7fff != dnsmessage.ClassINET || rr.Header.TTL == 0 {
+			continue
+		}
+		target := strings.ToLower(v.Target.String())
+		if _, matched := addresses[target]; !matched {
 			continue
 		}
 		name := strings.ToLower(rr.Header.Name.String())
+		if strings.HasSuffix(name, "._tcp.local.") || strings.HasSuffix(name, "._udp.local.") {
+			addresses[target] = true
+		}
 		var candidate string
 		switch {
 		case strings.HasSuffix(name, "._ipp._tcp.local."), strings.HasSuffix(name, "._ipps._tcp.local."):
@@ -62,41 +72,22 @@ func announcedRole(b []byte, src netip.Addr) string {
 			continue
 		}
 		if role != "" && candidate != role {
-			return ""
+			conflict = true
 		}
 		role = candidate
 	}
-	return role
-}
-
-func announcedHost(b []byte, src netip.Addr) string {
-	if len(b) < 12 || len(b) > 2048 {
-		return ""
+	if conflict {
+		role = ""
 	}
-	var p dnsmessage.Parser
-	h, err := p.Start(b)
-	if err != nil || !h.Response || h.Truncated || h.RCode != 0 || p.SkipAllQuestions() != nil {
-		return ""
-	}
-	for i := 0; i < 32; i++ {
-		rr, e := p.Answer()
-		if e != nil {
-			return ""
-		}
-		name := clean(rr.Header.Name.String())
-		if rr.Header.TTL == 0 || rr.Header.Class&0x7fff != dnsmessage.ClassINET || !strings.HasSuffix(name, ".local") {
+	for name, eligible := range addresses {
+		name = clean(name)
+		if !eligible || !strings.HasSuffix(name, ".local") {
 			continue
 		}
-		switch v := rr.Body.(type) {
-		case *dnsmessage.AResource:
-			if netip.AddrFrom4(v.A) == src {
-				return name
-			}
-		case *dnsmessage.AAAAResource:
-			if netip.AddrFrom16(v.AAAA) == src {
-				return name
-			}
+		if host != "" && host != name {
+			return role, ""
 		}
+		host = name
 	}
-	return ""
+	return role, host
 }

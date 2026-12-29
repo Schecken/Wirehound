@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Connect a flow exporter and route alerts · Wirehound</title><link rel="stylesheet" href="guide.css">
+<header><a href="../index.html"><img src="hound.svg" alt="" width="35"> Wirehound</a>
+<a href="index.html">Guides</a><a href="../index.html#start">Get started</a></header>
+<main><nav><a href="index.html">← All guides</a><div class="toc"><a href="#example-policy-exercise">Example policy exercise</a><a href="#run-a-local-netflow-v9-receiver">Run a local NetFlow v9 receiver</a><a href="#policy-files-and-delivery">Policy files and delivery</a></div><details><summary>On this page</summary><a href="#example-policy-exercise">Example policy exercise</a><a href="#run-a-local-netflow-v9-receiver">Run a local NetFlow v9 receiver</a><a href="#policy-files-and-delivery">Policy files and delivery</a></details></nav><article><h1 id="connect-a-flow-exporter-and-route-alerts">Connect a flow exporter and route alerts</h1>
+<p>Use a separate directory for each receiver. Choose one source for traffic totals. DNS, DHCP, and signature evidence add context only. See the <a href="quickstart.html">quickstart</a> for a local trial.</p>
+<h2 id="example-policy-exercise">Example policy exercise</h2>
+<p>Use the synthetic flow, evidence, and EVE files in the quickstart. Run <code>rules</code> without <code>--apply</code> first. Expect four matches, two findings, and 5,500 traffic bytes after enrichment. A preview sends nothing.</p>
+<h2 id="run-a-local-netflow-v9-receiver">Run a local NetFlow v9 receiver</h2>
+<p>This loopback example accepts exporter 127.0.0.1 and observation domain 7. Repeat <code>--local-cidr</code> for each local prefix. The receiver also serves the dashboard.</p>
+<pre><code class="language-sh">./wirehound receive --data-dir ./data/receiver --dataset live --scope lan \
+  --udp 127.0.0.1:2055 --exporter 127.0.0.1 --source-id 7 \
+  --local-cidr 192.168.1.0/24 --listen 127.0.0.1:0
+</code></pre>
+<p>Use private or loopback IP literals for the listener and exporter. Sender filtering cannot authenticate UDP traffic. Isolate the feed and test with known transfers. Check receiver health for sampling, gaps, clock skew, and missing templates. Exporters must resend templates after restart.</p>
+<p>Stop the receiver before using <code>evidence</code> or <code>eve</code> on its directory. Match the dataset, scope, and time interval. EVE accepts one alert per line with optional syslog prefixes. Evidence accepts normalised lease, DNS, tag, fingerprint, service, category, and country records. Conflicts can leave labels ambiguous.</p>
+<h2 id="policy-files-and-delivery">Policy files and delivery</h2>
+<p>Copy contracts/policy.json into a private directory before editing. Use unique rule IDs and increment Revision after changing a saved rule. Rules accept Scope, Device and Tag selectors. Severity runs from 1 to 5. WindowMinutes groups findings and CooldownMinutes controls immediate notifications. Enabled rules can select named Routes.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Condition or parameter</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>signature</td>
+<td>Imported EVE signature</td>
+</tr>
+<tr>
+<td>local-only</td>
+<td>Upload by a device tagged local-only</td>
+</tr>
+<tr>
+<td>tracker</td>
+<td>Value is a DNS suffix matched at a label boundary</td>
+</tr>
+<tr>
+<td>resolver</td>
+<td>Value is the expected resolver address on port 53</td>
+</tr>
+<tr>
+<td>cleartext</td>
+<td>Value is the disallowed service label</td>
+</tr>
+<tr>
+<td>upload</td>
+<td>Threshold in bytes over WindowMinutes</td>
+</tr>
+<tr>
+<td>new-device, new-service</td>
+<td>First observation after LearningMinutes</td>
+</tr>
+</tbody>
+</table></div>
+<p>Preview with <code>rules</code>, then commit with <code>rules --apply</code>. Runs above 10,000 retained events fail. Isolate a smaller dataset. Replaying the same revision skips saved matches. The dashboard accepts local rules only. Use <code>receive --policy FILE</code> for continuous evaluation.</p>
+<h3 id="send-alerts">Send alerts</h3>
+<p>Enable <code>--deliver</code> on the receiver, or stop it and run <code>dispatch --data-dir DIR --policy FILE --apply</code> for up to 64 due items. Test with a disposable destination first.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Channel</th>
+<th>Request</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Webhook</td>
+<td>POST JSON with key, mode, count, and severity</td>
+</tr>
+<tr>
+<td>Matrix</td>
+<td>PUT text in a JSON message, with the transaction key appended to the room send URL</td>
+</tr>
+<tr>
+<td>ntfy</td>
+<td>POST plain text with count and severity</td>
+</tr>
+</tbody>
+</table></div>
+<p>Use a private or loopback IP literal and HTTPS. Only loopback permits HTTP. Public ntfy.sh, hostnames, and redirects are rejected. Environment proxies are ignored. Use <code>TokenEnv</code> for a bearer token. Keep secrets out of URLs, files, and logs. Deduplicate on <code>Idempotency-Key</code>.</p>
+<p><a href="files/docs/showcase/guide/delivery.png" title="Open full-size screenshot"><img alt="Delivery history showing no queued deliveries" loading="lazy" src="files/docs/showcase/guide/delivery.png"/></a></p>
+<p><em>Check Settings → Notifications for delivery attempts. A local finding can exist with an empty queue.</em></p>
+<p>Routes support immediate and daily digest modes, IANA Zone, QuietStart and QuietEnd in whole hours, MinimumSeverity and optional Urgent and Recovery flags. After five failed attempts, use <code>retry --data-dir DIR --id DELIVERY_ID</code> to requeue an exhausted item. An expired lease is reclaimable. The dashboard and <code>action --data-dir DIR --id FINDING_ID --state resolved</code> update the audit history. A configured recovery follows a previously sent immediate notification.</p><footer><a href="index.html">All guides</a><a href="#">Back to top ↑</a></footer></article></main></html>

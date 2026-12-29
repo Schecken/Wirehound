@@ -136,6 +136,8 @@ func (h *server) local(ctx context.Context, w http.ResponseWriter, r *http.Reque
 		host := &out.Hosts[i]
 		if counts[[2]string{host.Scope, host.MAC}] > 1 {
 			host.MAC = ""
+			// A shared bridge's manufacturer cannot name its guests.
+			host.Manufacturer = ""
 		}
 		if q.Dataset == h.settings.ReceiverDataset {
 			addr, err := netip.ParseAddr(host.Address)
@@ -157,11 +159,14 @@ func (h *server) local(ctx context.Context, w http.ResponseWriter, r *http.Reque
 			SeenApps(string, string, string) []string
 		}); live && ok {
 			host.RecentApps = reader.SeenApps(q.Dataset, host.Scope, host.Address)
-			if host.Icon == "device" && !host.Manual {
+			if host.Icon == "device" && !host.Manual && !host.MixedHardware {
 				for _, app := range host.RecentApps {
 					if app == "PlayStation" {
 						host.Icon = "console"
 						host.Evidence = "Possible console · PlayStation traffic"
+						if host.Manufacturer != "" {
+							host.Evidence += " · MAC vendor · " + host.Manufacturer
+						}
 						break
 					}
 				}

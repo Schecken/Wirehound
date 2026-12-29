@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wirehound for the GL.iNet Admin Panel · Wirehound</title><link rel="stylesheet" href="guide.css">
+<header><a href="../index.html"><img src="hound.svg" alt="" width="35"> Wirehound</a>
+<a href="index.html">Guides</a><a href="../index.html#start">Get started</a></header>
+<main><nav><a href="index.html">← All guides</a><div class="toc"><a href="#optional-features-on-slate-7">Optional features on Slate 7</a><a href="#optional-password">Optional password</a><a href="#private-distribution">Private distribution</a><a href="#installation-path">Installation path</a><a href="#model-coverage">Model coverage</a><a href="#build-and-validate">Build and validate</a><a href="#slate-ax-bench-test">Slate AX bench test</a></div><details><summary>On this page</summary><a href="#optional-features-on-slate-7">Optional features on Slate 7</a><a href="#optional-password">Optional password</a><a href="#private-distribution">Private distribution</a><a href="#installation-path">Installation path</a><a href="#model-coverage">Model coverage</a><a href="#build-and-validate">Build and validate</a><a href="#slate-ax-bench-test">Slate AX bench test</a></details></nav><article><h1 id="wirehound-for-the-glinet-admin-panel">Wirehound for the GL.iNet Admin Panel</h1>
+<p><strong><a href="../releases/router-setup/Wirehound-Setup">Download Wirehound Setup</a></strong> · <a href="packaging-openwrt-START-HERE.html#manual-installation">Manual IPKs</a></p>
+<p>Use <a href="packaging-openwrt-START-HERE.html">one GL.iNet plug-in</a> on SDK4 firmware in Router mode. It includes the monitor, dashboard, Vue 2 settings page, and OUI RPC module. No LuCI required.</p>
+<p>SSH installation and capture passed on Slate 7 (GL-BE3600, 4.10.3) and Slate AX (GL-AXT1800, 4.8.5). Slate AX also passed password HTTPS and Wi-Fi uplink checks. The authenticated vendor UI and GUI installation still need testing. No vendor catalogue listing is available.</p>
+<p><a href="files/packaging/openwrt/glinet/panel-1040.png" title="Open full-size screenshot"><img alt="Wirehound settings under synthetic GL panel conditions" loading="lazy" src="files/packaging/openwrt/glinet/panel-1040.png"/></a></p>
+<p><a href="files/packaging/openwrt/glinet/panel-360.png">Phone preview</a> · Both previews use a simulated service.</p>
+<h2 id="optional-features-on-slate-7">Optional features on Slate 7</h2>
+<p>In <strong>Settings → Plugins</strong>, choose <strong>Install</strong>, then <strong>Enable</strong>. For nDPI or Suricata, select the matching pinned ARM64 <code>.whp</code> file. FreeBSD files won’t work. Disable a module before removing it.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>What changes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Applications</td>
+<td>Adds a local site-to-app catalog. Basic DNS, HTTP, TLS and QUIC clues work without it.</td>
+</tr>
+<tr>
+<td>nDPI</td>
+<td>Checks small samples of otherwise unidentified traffic every five seconds. The private reader and libraries use about 8 MiB of storage.</td>
+</tr>
+<tr>
+<td>Athar</td>
+<td>Checks readable local HTTP replies for ten software fingerprints. No page decryption or active queries.</td>
+</tr>
+<tr>
+<td>Suricata</td>
+<td>Optional single-worker inspection. The ARM64 module uses about 33 MiB unpacked. Incomplete frames and frames larger than 16 KiB cannot be inspected. Use <strong>Manage rules</strong> to change signatures. The starter rules cover protocol events and offer limited threat coverage.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Check <a href="packaging-openwrt-README.html#resource-and-visibility-limits">memory and CPU limits</a>. The two-second watchdog cannot guarantee uninterrupted routing. Avoid a second IDS. Acceleration can bypass inspection.</p>
+<h3 id="history-and-alerts">History and alerts</h3>
+<ol>
+<li>Under <strong>Applications → Wirehound → Options</strong>, choose RAM or a trusted ext4 or F2FS drive at <code>/mnt/&lt;name&gt;</code> with 768 MiB free. Require root ownership and no group or public writes. For <a href="packaging-openwrt-README.html#encrypted-history">LUKS</a>, mount the unlocked drive first and select <strong>Encrypted LUKS</strong>. <strong>Save options</strong> restarts monitoring. Databases and plugins stay in their original location.</li>
+<li>USB targets six hours of detail and 30 days of summaries within 128 MiB. Enable reports in <strong>Settings → Storage &amp; history</strong>. Stop monitoring before removal. If missing at startup, restore the mount and restart. There’s no automatic flash fallback.</li>
+<li>For alerts, configure a private HTTPS webhook without credentials. Its trusted certificate must match the IP. Choose <strong>Enable notifications</strong> in Settings. Minute checks send counts, severity, mode, and a receipt ID. Retries may combine alerts. Delivery stops on restart. The inbox works independently.</li>
+</ol>
+<h3 id="rebuilding-private-arm64-modules">Rebuilding private ARM64 modules</h3>
+<p>Use the exact ARM64 Debian packages listed in <code>packaging/openwrt/{ndpi,suricata}.deb.sha256</code> from signed Debian trixie repositories and trixie-backports for Suricata. Keep the named files locally. The build uses Python, dpkg-deb and readelf. It never installs Debian packages into OpenWrt. Compare the generated manifest before using the result.</p>
+<pre><code class="language-sh">mkdir -p dist
+for engine in ndpi suricata; do
+  python3 packaging/openwrt/build_engine.py "$DEBS" dist/router-modules "$engine" &gt; "dist/$engine.manifest"
+done
+diff internal/plugins/router_ndpi.sha256 dist/ndpi.manifest
+diff internal/plugins/router_ids.sha256 dist/suricata.manifest
+</code></pre>
+<p>Use these files privately. Keep licensing notices and review source distribution obligations before redistributing. The authenticated vendor panel, live downgrade, USB reboot recovery and sustained high-load performance remain unverified.</p>
+<h2 id="optional-password">Optional password</h2>
+<p>Open the GL.iNet Admin Panel over HTTPS, then choose <strong>Applications → Wirehound → Dashboard access → Password · HTTPS</strong>. Enter a unique password twice (at least 12 characters, at most 128 bytes), apply and use <strong>Open dashboard</strong>. Compare the certificate SHA-256 fingerprint in the browser with the one shown in the router panel before entering the password. Wirehound creates a new local certificate on each service start. A restart signs everyone out.</p>
+<p>Leave both fields empty to keep the current password. Set a new one through the same panel if forgotten. Choosing Trusted LAN HTTP removes the password requirement and lets anyone on the main LAN manage the dashboard. The GL.iNet administrator password is separate.</p>
+<h2 id="private-distribution">Private distribution</h2>
+<p>Use the <a href="packaging-openwrt-glinet-INSTALL.html">signed private build and file import guide</a> for the personal feed. The standalone build commands below produce unsigned development packages without an update key.</p>
+<h2 id="installation-path">Installation path</h2>
+<ol>
+<li>Check firmware in <strong>System → Upgrade</strong> and installation options in <a href="https://docs.gl-inet.com/router/en/4/interface_guide/plugins/">Applications → Plug-ins</a>. Without a trusted catalogue or local IPK upload, use <a href="packaging-openwrt-START-HERE.html">Setup or SSH</a>. Never force a match, add unrelated feeds, or upload an IPK as firmware. For filenames containing <code>~</code>, rename to <code>wirehound.ipk</code> and recheck the hash.</li>
+<li>Install <strong>wirehound-gl</strong> alone. Refresh <strong>Applications → Wirehound</strong>. Fresh installs start disabled on loopback. Select <strong>Monitor the main LAN</strong>, a free port (1024–65535), and <strong>Password · HTTPS</strong> or <strong>Router only</strong> for SSH. Select <strong>Apply</strong>.</li>
+<li><strong>Refresh</strong> status after a failed response. A failed restart attempts to restore settings. If restored, stop monitoring, wait, and re-enable. Check <a href="packaging-openwrt-README.html#hardware-acceleration">traffic visibility</a>.</li>
+<li>Back up settings and retain a trusted package. Stop monitoring before removal through Plug-ins. UCI settings can remain. RAM history clears on reboot.</li>
+</ol>
+<h2 id="model-coverage">Model coverage</h2>
+<p>Run <code>opkg print-architecture</code>. <a href="https://forum.gl-inet.com/t/iptables-mod-nfqueue-package-is-missing-in-slate-ax/47004">Earlier firmware</a> can use a different label on the same model.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Target</th>
+<th>Current evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>arm_cortex-a7</td>
+<td>Slate AX candidate. ARMv7 binary executed under emulation, including fixture import and capture, signature and accounting tests</td>
+</tr>
+<tr>
+<td>aarch64_cortex-a53</td>
+<td>Combined ARM64 package executed under emulation. No hardware qualification</td>
+</tr>
+<tr>
+<td>aarch64_cortex-a53_neon-vfpv4</td>
+<td>Slate AX 4.8.5 tested with this exact ARM64 label. Slate 7 (GL-BE3600) QSDK package label checked against the 4.10.3 core and package indexes. Private SSH install and updates verified on device. GUI source trust is still unverified.</td>
+</tr>
+<tr>
+<td>x86_64</td>
+<td>Stock OpenWrt 24.10.2 rootfs package lifecycle with simulated GL dependencies</td>
+</tr>
+</tbody>
+</table></div>
+<p>Before qualifying another model, check the SDK4 authenticated helper, Go and SQLite target, offload, repeater and VPN routing, loss, RAM, and flash space. Never allow anonymous RPC. APK firmware requires separate integration.</p>
+<h2 id="build-and-validate">Build and validate</h2>
+<p>From a checkout with Go modules cached, use one command per architecture</p>
+<pre><code class="language-sh">python3 packaging/openwrt/build.py --glinet arm_cortex-a7
+python3 packaging/openwrt/build.py --glinet aarch64_cortex-a53
+python3 packaging/openwrt/build.py --glinet aarch64_cortex-a53_neon-vfpv4
+python3 packaging/openwrt/build.py --glinet x86_64
+</code></pre>
+<p>Outputs are under <code>dist/glinet/&lt;architecture&gt;/</code> with SHA256SUMS. The checksums verify file integrity only. A public distribution still needs trusted package signing and a supported installation channel.</p>
+<pre><code class="language-sh">lua5.1 packaging/openwrt/glinet/test-rpc.lua
+python3 packaging/openwrt/glinet/test-view.py /path/to/vue.runtime.min.js
+sh packaging/openwrt/glinet/test-package.sh /path/to/openwrt-24.10.2-x86-64-rootfs.tar.gz
+</code></pre>
+<p>Playwright, Chromium, and Vue 2.7 exercise a mock panel. The <a href="packaging-openwrt-README.html#reproduce-the-checks">offline Linux test</a> uses real opkg and UCI with a simulated SDK, network, and service. Verify menu discovery and rejection of anonymous and non-admin requests on hardware.</p>
+<h2 id="slate-ax-bench-test">Slate AX bench test</h2>
+<p>Keep enough flash free for upgrades. On this unit, 21 MiB free was insufficient for an in-place update.</p>
+<ol>
+<li>Keep wired management, back up settings, and record firmware, package label, free space, and acceleration. Keep an existing Wi-Fi uplink or connect a separate upstream subnet to the WAN port. Leave upstream settings unchanged.</li>
+<li>Use one main LAN client in Router mode without VPN. Install as above. Check <strong>Settings → Monitoring → Traffic visibility</strong>.</li>
+<li>Download an uncached file from an upstream server for at least 60 seconds. Use a hostname. Private destinations may appear under local flows.</li>
+<li>Compare time, bytes, dropped packets, counters, and responsiveness. Headers and retransmissions affect totals. Never add offload counters to packet totals.</li>
+<li>Optionally repeat with acceleration off and on, then restore the original setting. Missing counters mean visibility is unknown. Disable monitoring if latency or loss rises. Remove the test package through Plug-ins.</li>
+</ol><footer><a href="index.html">All guides</a><a href="#">Back to top ↑</a></footer></article></main></html>

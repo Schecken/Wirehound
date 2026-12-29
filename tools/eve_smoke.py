@@ -10,9 +10,11 @@ import tempfile
 import time
 
 from playwright.sync_api import sync_playwright, expect
+from settings_nav import close_settings, settings_panel
 from workload import batch
 
 ROOT = Path(__file__).resolve().parents[1]
+APP = ROOT / os.getenv("WIREHOUND_BINARY", "bin/wirehound")
 
 
 def main():
@@ -22,7 +24,7 @@ def main():
             eve.bind(("127.0.0.1", 0))
             addr, alerts = flow.getsockname(), eve.getsockname()
         proc = subprocess.Popen([
-            ROOT / "bin/wirehound", "receive", "--data-dir", "data", "--profile", "lite",
+            APP, "receive", "--data-dir", "data", "--profile", "lite",
             "--udp", f"127.0.0.1:{addr[1]}", "--listen", "127.0.0.1:0",
             "--exporter", "127.0.0.1", "--source-id", "12", "--dataset", "demo",
             "--local-cidr", "192.0.2.0/24", "--eve-syslog-port", str(alerts[1]),
@@ -46,18 +48,20 @@ def main():
                 time.sleep(2)
                 page.reload()
                 expect(page.locator('[data-counter="total"]')).to_have_text("18 KB")
-                page.locator('.main-nav a[href="#settings"]').click()
-                page.locator('.setting-jumps a[href="#ids-setup"]').click()
+                settings_panel(page, "advanced", "#ids-setup")
                 expect(page.locator("#eve-state")).to_contain_text("1 saved")
                 page.locator("#ids-setup summary").click()
                 expect(page.locator("#eve-address")).to_have_text(f"127.0.0.1:{alerts[1]}")
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                settings_panel(page, "alerts", "#edit-watch")
                 page.locator("#edit-watch").click()
                 page.locator('#watch-list input[value="CN"]').check()
                 page.locator("#watch-save").click()
                 expect(page.locator("#watch-dialog")).not_to_be_visible()
                 page.reload()
+                settings_panel(page, "alerts", "#country-count")
                 expect(page.locator("#country-count")).to_contain_text("1 selected · CN")
+                close_settings(page)
                 page.locator('.main-nav a[href="#alerts"]').click()
                 expect(page.locator("#signatures")).to_contain_text("External IDS")
                 # Two simultaneous views, then a conditional refresh of unchanged data.

@@ -1,0 +1,376 @@
+#!/bin/sh
+# Generated for the isolated stock OpenWrt feeds. Run from a verified local file.
+# Wirehound rollback guard v1
+set -eu
+umask 077
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+fail() { echo "Wirehound: $*" >&2; exit 1; }
+action=${1:-install}
+start=0
+case "$action" in check|install|upgrade|rollback|uninstall|check-feed|apply-feed|restore-feed) ;; *) fail "Use check, install [--start], upgrade, rollback or uninstall";; esac
+if [ "$#" -gt 1 ]; then
+    [ "$#" = 2 ] && [ "$action" = install ] && [ "$2" = --start ] || fail "Only install accepts --start"
+    start=1
+fi
+base=http://198.51.100.2:8181
+state=/etc/wirehound-installer
+config=/etc/config/wirehound
+init=/etc/init.d/wirehound
+core=wirehound
+ui=luci-app-wirehound
+[ "$(id -u)" = 0 ] || fail "Run as root on the OpenWrt guest"
+[ -r /etc/openwrt_release ] || fail "Stock OpenWrt required"
+. /etc/openwrt_release
+[ "${DISTRIB_ID:-}" = OpenWrt ] || fail "Unsupported firmware"
+case "$DISTRIB_RELEASE:$DISTRIB_TARGET:$DISTRIB_ARCH:$(uname -m)" in
+    24.10.*:x86/64:x86_64:x86_64) manager=opkg ;;
+    25.12.*:x86/64:x86_64:x86_64|25.12.*:armsr/armv8:aarch64_generic:aarch64) manager=apk ;;
+    *) fail "Unsupported firmware, target or architecture: $DISTRIB_RELEASE $DISTRIB_TARGET $DISTRIB_ARCH" ;;
+esac
+target=${DISTRIB_RELEASE%.*}-$DISTRIB_ARCH
+case "$target" in
+# @TARGETS@
+    *) fail "No compatible package set" ;;
+esac
+for bin in "$manager" uci ubus flock sha256sum wget cmp mktemp awk; do
+    command -v "$bin" >/dev/null || fail "Missing $bin"
+done
+# Lock a root-owned, immutable-for-this-run inode without opening a writable /tmp path.
+exec 9</etc/openwrt_release
+flock -n 9 || fail "Another installer is running"
+if [ "$manager" = apk ]; then
+    [ "$(cat /etc/apk/arch)" = "$DISTRIB_ARCH" ] && [ "$(apk --print-arch)" = "$(uname -m)" ] || fail "APK architecture mismatch"
+    trust=/etc/apk/keys/$key
+    feed=/etc/apk/repositories.d/wirehound.list
+    line=$base/packages.adb
+else
+    opkg print-architecture | grep -q "^arch $DISTRIB_ARCH " || fail "IPK architecture mismatch"
+    command -v usign >/dev/null || fail "Missing usign"
+    trust=/etc/opkg/keys/$key
+    feed=/etc/opkg/wirehound.conf
+    line="src/gz wirehound $base"
+fi
+tmp=$(mktemp -d /tmp/wh-install.XXXXXX)
+dirty=0
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/keys" "$tmp/empty"
+printf '%s\n' "$public" >"$tmp/keys/$key"
+printf '%s\n' "$line" >"$tmp/feed"
+printf '%s\n' "$wanted" >"$tmp/target"
+version() {
+    if [ "$manager" = apk ]; then
+        apk --no-network --repositories-file /dev/null list --installed "$1" | awk -v p="$1-" 'index($1,p)==1 {print substr($1,length(p)+1)}'
+    else
+        opkg status "$1" | awk '/^Version: /{v=$2} /^Status: .* installed$/{print v}'
+    fi
+}
+free_kib() { df -k "$1" | awk 'END {print $4}'; }
+old=$(version "$core")
+old_ui=$(version "$ui")
+ram=$(awk '/^MemTotal:/{print $2}' /proc/meminfo)
+avail=$(awk '/^MemAvailable:/{print $2}' /proc/meminfo)
+disk=$(free_kib /usr/bin)
+scratch=$(free_kib /tmp)
+echo "OpenWrt $DISTRIB_RELEASE · $DISTRIB_TARGET · $DISTRIB_ARCH · $manager"
+echo "KiB: RAM $ram, available $avail, root free $disk, temporary free $scratch"
+echo "Installed: core ${old:-absent}, LuCI ${old_ui:-absent}"
+[ -z "$(version wirehound-gl)" ] || fail "GL.iNet package detected. Use the vendor package workflow"
+for f in "$config" "$state" "$trust" "$feed"; do [ ! -L "$f" ] || fail "Unexpected symbolic link: $f"; done
+[ -z "$(uci -q changes wirehound || true)" ] || fail "Apply or revert pending Wirehound changes first"
+if [ -e "$state/platform" ]; then
+    [ "$(cat "$state/platform")" = "$target" ] || fail "Review retained state after changing firmware"
+fi
+[ "$old" = "$old_ui" ] || fail "Mixed or partial installation. Repair the matching package pair first"
+if [ -n "$old" ]; then
+    [ -f "$state/current" ] && [ "$(head -n1 "$state/current")" = "$old" ] || fail "Existing installation is not managed at this revision. No changes made"
+fi
+# The UI always supplies the observed pair. A stale rollback must never uninstall.
+# @ROLLBACK_POLICY@
+check_rollback() {
+    case "$(rollback_policy "$1")" in
+        ready) ;;
+        encrypted) fail "Rollback unavailable for encrypted history. Keep this revision or use a verified LUKS-compatible target." ;;
+        pending) fail "Apply or revert pending Wirehound changes before rollback." ;;
+        *) fail "Cannot verify saved settings. Check the history selection before rollback." ;;
+    esac
+}
+case "$action" in
+    restore-feed|apply-feed|check-feed)
+        [ -n "$old" ] && [ "$old" = "$WH_CURRENT" ] || fail "Revision changed"
+        if [ "$action" = restore-feed ]; then action=rollback; fi ;;
+    rollback)
+        [ -n "$old" ] || fail "Nothing to roll back"
+        if [ ! -e "$state/previous" ] && [ ! -L "$state/previous" ]; then
+            check_rollback ""
+            action=uninstall
+        fi ;;
+esac
+if [ "$action" = rollback ]; then
+    [ -f "$state/previous" ] && [ ! -L "$state/previous" ] && [ -s "$state/previous" ] || fail "No matching rollback"
+    cp "$state/previous" "$tmp/target"
+    previous=$(head -n1 "$tmp/target")
+    [ -n "$previous" ] && [ "$previous" != "$old" ] || fail "No matching rollback"
+    if [ "$1" = restore-feed ]; then
+        [ "$previous" = "$WH_TARGET" ] || fail "No matching rollback"
+    fi
+    check_rollback "$previous"
+fi
+remove_pair() {
+    pkgs=
+    for pkg in "$ui" "$core"; do
+        if [ -n "$(version "$pkg")" ]; then pkgs="$pkgs $pkg"; fi
+    done
+    [ -n "$pkgs" ] || return 0
+    if [ "$manager" = apk ]; then
+        apk --no-network --repositories-file /dev/null del $pkgs
+    else
+        OPKG_CONF_DIR="$tmp/empty" opkg remove $pkgs
+    fi
+}
+clean_registration() {
+    if [ -f "$state/own-feed" ] && cmp -s "$feed" "$tmp/feed"; then rm -f "$feed"; fi
+    if [ -f "$state/own-key" ] && cmp -s "$trust" "$tmp/keys/$key"; then rm -f "$trust"; fi
+}
+if [ "$action" = uninstall ]; then
+    [ -d "$state" ] || { echo "Already absent"; exit 0; }
+    if [ -f "$config" ]; then cp -p "$config" "$tmp/keep"; fi
+    if [ "$1" = rollback ]; then
+        [ ! -e "$state/previous" ] && [ ! -L "$state/previous" ] || fail "Revision changed"
+        check_rollback ""
+    fi
+    if [ -x "$init" ]; then "$init" stop; fi
+    remove_pair
+    [ -z "$(version "$core")$(version "$ui")" ] || fail "Removal incomplete"
+    if [ -f "$tmp/keep" ]; then
+        cp -p "$tmp/keep" "$config"
+        uci set wirehound.main.enabled=0
+        uci commit wirehound
+    fi
+    clean_registration
+    rm -f "$state"/manager.sh "$state"/result "$state"/current "$state"/previous "$state"/platform "$state"/own-key "$state"/own-feed
+    rmdir "$state"
+    echo "Removed Wirehound. Retained settings are disabled. Data volumes were left intact."
+    exit 0
+fi
+for dep in procd netifd uci luci-base rpcd; do
+    [ -n "$(version "$dep")" ] || fail "Install the matching firmware dependency first: $dep"
+done
+[ "$ram" -ge 212992 ] && [ "$avail" -ge 81920 ] || fail "Need the 256 MiB class or larger with 80 MiB available"
+[ "$disk" -ge 36864 ] && [ "$scratch" -ge 40960 ] || fail "Need 36 MiB free on root and 40 MiB in /tmp"
+for f in "$config" "$trust" "$feed"; do [ ! -e "$f" ] || [ -f "$f" ] || fail "Unexpected file type: $f"; done
+[ ! -e "$trust" ] || cmp -s "$trust" "$tmp/keys/$key" || fail "An existing trust key differs"
+[ ! -e "$feed" ] || cmp -s "$feed" "$tmp/feed" || fail "An existing feed differs"
+if [ -z "$old" ]; then
+    [ ! -e "$state" ] || fail "Stale installer state, review $state"
+    [ ! -e "$init" ] && [ ! -e /usr/bin/wirehound ] || fail "Unmanaged service or executable"
+    if [ -f "$config" ]; then
+        [ "$(uci -q get wirehound.main.enabled)" = 0 ] || fail "Disable retained settings before reinstalling"
+    fi
+fi
+if [ "$start" = 1 ]; then
+    [ -z "$old" ] || fail "--start is only for a fresh install"
+    [ ! -e "$config" ] || [ "$(uci -q get wirehound.main.access)" = loopback ] || fail "--start needs loopback access"
+    ubus call network.interface.lan status >/dev/null || fail "No LAN interface"
+fi
+# Only signed data is downloaded. The executable installer stays local.
+if [ "$action" = check-feed ] || [ "$action" = apply-feed ]; then
+    printf '%s\n' @UPDATE_KEY@ >"$tmp/update.pub"
+    for f in update.txt update.txt.sig; do
+        (ulimit -f 8; wget -q -Y off -T 3 -O "$tmp/$f" "$base/$f") || fail "Feed unavailable"
+    done
+    usign -V -p "$tmp/update.pub" -m "$tmp/update.txt" || fail "Invalid signature"
+    [ "$(head -n1 "$tmp/update.txt")" = "$target" ] || fail "Wrong update target"
+    tail -n +2 "$tmp/update.txt" >"$tmp/target"
+fi
+new=$(head -n1 "$tmp/target")
+if [ "$action" = apply-feed ]; then
+    [ "$new" = "$WH_TARGET" ] || fail "Update changed"
+    action=upgrade
+fi
+echo "Selected $new"
+if [ "$action" = check ]; then echo "Compatible with this build. No settings changed."; exit 0; fi
+if [ "$action" = upgrade ]; then [ -n "$old" ] || fail "Use install first"; fi
+verify_pair() {
+    [ "$(version "$core")" = "$1" ] && [ "$(version "$ui")" = "$1" ] || fail "Package versions differ"
+    [ -x "$init" ] && [ -s /www/luci-static/resources/view/wirehound.js ] && [ -s /usr/share/luci/menu.d/luci-app-wirehound.json ] || fail "Missing service or LuCI files"
+    if [ "$(uci -q get wirehound.main.setup_pending)" = 1 ]; then
+        [ -x /usr/libexec/rpcd/wirehound.setup ] && [ -s /www/luci-static/resources/wirehound/setup.js ] || fail "Missing first-run wizard"
+    fi
+    /usr/bin/wirehound version
+}
+report() {
+    echo "Open LuCI → Services → Wirehound"
+    port=$(uci -q get wirehound.main.port || echo 8787)
+    if "$init" running; then
+        case "$(uci -q get wirehound.main.access)" in
+            loopback) echo "Router-only dashboard: http://127.0.0.1:$port/ via SSH tunnel. Read /tmp/wirehound-run/access privately." ;;
+            *) echo "Open dashboard from LuCI on port $port" ;;
+        esac
+    elif [ "$(uci -q get wirehound.main.setup_pending)" = 1 ]; then
+        echo "Monitoring is off. Complete the setup wizard in LuCI to start."
+    else
+        echo "Monitoring is stopped. Choose access and enable monitoring in LuCI."
+    fi
+}
+if [ "$old" = "$new" ] && [ "$action" = check-feed ]; then
+    cmp -s "$state/current" "$tmp/target" || fail "Revision contents changed"
+    echo "Candidate $new"
+    exit 0
+fi
+if [ "$old" = "$new" ]; then verify_pair "$new"; report; exit 0; fi
+if [ -n "$old" ] && [ "$action" != rollback ]; then
+    [ "$action" = upgrade ] || [ "$action" = check-feed ] || fail "Use upgrade to replace an installed revision"
+    if [ "$manager" = apk ]; then
+        [ "$(apk version -t "$old" "$new")" = '<' ] || fail "Use rollback to downgrade"
+    else
+        opkg compare-versions "$old" '<' "$new" || fail "Use rollback to downgrade"
+    fi
+fi
+if [ "$action" = check-feed ]; then echo "Candidate $new"; exit 0; fi
+# A receipt contains only a version and pinned sha256sum lines, never shell code.
+stage() {
+    local dir="$1" receipt="$2" ver name hash limit
+    mkdir "$dir"
+    ver=$(head -n1 "$receipt")
+    echo "$ver" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-r?[0-9]+$' || fail "Invalid revision"
+    tail -n +2 "$receipt" >"$dir/checksums"
+    while read -r hash name; do
+        case "$name" in
+            packages.adb|Packages|Packages.sig) limit=128 ;;
+            wirehound-"$ver".apk|luci-app-wirehound-"$ver".apk|wirehound_${ver}_x86_64.ipk|luci-app-wirehound_${ver}_all.ipk) limit=32768 ;;
+            *) fail "Unexpected package file" ;;
+        esac
+        (ulimit -f "$limit"; wget -q -Y off -T 20 -O "$dir/$name" "$base/releases/$ver/$name") || fail "Cannot fetch $name"
+    done <"$dir/checksums"
+    (cd "$dir"; sha256sum -c checksums) || fail "Package integrity check failed"
+    if [ "$manager" = apk ]; then
+        apk --keys-dir "$tmp/keys" verify "$dir/packages.adb"
+    else
+        usign -V -p "$tmp/keys/$key" -m "$dir/Packages" -x "$dir/Packages.sig"
+    fi
+}
+apply_pair() {
+    local dir="$1" rev="$2"
+    if [ "$manager" = apk ]; then
+        # Pin the transaction, then remove the pins so normal updates remain available.
+        apk --keys-dir "$tmp/keys" --no-network --repositories-file /dev/null \
+            --repository "$dir/packages.adb" add "$core=$rev" "$ui=$rev" || return 1
+        apk --keys-dir "$tmp/keys" --no-network --repositories-file /dev/null \
+            --repository "$dir/packages.adb" add "$core" "$ui"
+    else
+        OPKG_CONF_DIR="$tmp/empty" opkg --force-downgrade install \
+            "$dir/wirehound_${rev}_x86_64.ipk" "$dir/luci-app-wirehound_${rev}_all.ipk"
+    fi
+}
+running=0
+boot=0
+restore_boot() {
+    if [ "$boot" = 1 ]; then "$init" enable; else "$init" disable; fi
+}
+if [ -n "$old" ]; then
+    stage "$tmp/before" "$state/current"
+    if "$init" running; then running=1; fi
+    if "$init" enabled; then boot=1; fi
+fi
+stage "$tmp/after" "$tmp/target"
+if [ -f "$config" ]; then cp -p "$config" "$tmp/config"; fi
+for suffix in .apk-new -opkg; do
+    if [ -f "$config$suffix" ]; then cp -p "$config$suffix" "$tmp/save-$suffix"; fi
+done
+restore_settings() {
+    if [ -f "$tmp/config" ]; then cp -p "$tmp/config" "$config"; else rm -f "$config"; fi
+    for suffix in .apk-new -opkg; do
+        if [ -f "$tmp/save-$suffix" ]; then cp -p "$tmp/save-$suffix" "$config$suffix"; else rm -f "$config$suffix"; fi
+    done
+}
+resume() {
+    "$init" restart
+    local i=0
+    while [ "$i" -lt 15 ]; do
+        if "$init" running && wget -q -Y off -T 2 -O /dev/null "http://127.0.0.1:$(uci -q get wirehound.main.port)/" 2>/dev/null; then return 0; fi
+        i=$((i+1))
+        sleep 1
+    done
+    fail "Dashboard health check failed"
+}
+undo() {
+    trap - EXIT HUP INT TERM
+    echo "Installation failed. Restoring previous state." >&2
+    trap 'echo "Recovery incomplete. Staged packages retained at $tmp" >&2' EXIT
+    if [ -x "$init" ]; then "$init" stop || true; fi
+    if [ -n "$old" ]; then
+        apply_pair "$tmp/before" "$old"
+        restore_settings
+        verify_pair "$old"
+        restore_boot
+        if [ "$running" = 1 ]; then resume; fi
+    else
+        remove_pair
+        restore_settings
+    fi
+    if [ -f "$tmp/new-feed" ]; then rm -f "$feed" "$state/own-feed"; fi
+    if [ -f "$tmp/new-key" ]; then rm -f "$trust" "$state/own-key"; fi
+    if [ -f "$tmp/original" ]; then cp "$tmp/original" "$state/current"; fi
+    if [ -f "$tmp/previous" ]; then cp "$tmp/previous" "$state/previous"; else rm -f "$state/previous"; fi
+    rm -f "$state/.manager-new"
+    if [ -z "$old" ]; then rm -f "$state/current" "$state/platform"; rmdir "$state"; fi
+    trap - EXIT
+    rm -rf "$tmp"
+    echo "Previous state restored." >&2
+    exit 1
+}
+if [ -f "$state/current" ]; then cp "$state/current" "$tmp/original"; fi
+if [ -f "$state/previous" ]; then cp "$state/previous" "$tmp/previous"; fi
+if [ "$action" = rollback ]; then
+    # Staging can take minutes. Recheck before arming undo, which stops the service.
+    cmp -s "$state/previous" "$tmp/target" || fail "Rollback revision changed"
+    cmp -s "$config" "$tmp/config" || fail "Saved settings changed"
+    check_rollback "$new"
+fi
+mkdir -p "$state"
+trap 'if [ "$dirty" = 1 ]; then undo; else rm -rf "$tmp"; fi' EXIT
+trap 'exit 1' HUP INT TERM
+dirty=1
+echo "$target" >"$state/platform"
+if [ ! -f "$trust" ]; then
+    touch "$tmp/new-key" "$state/own-key"
+    cp "$tmp/keys/$key" "$trust"
+    chmod 644 "$trust"
+fi
+if [ ! -f "$feed" ]; then
+    touch "$tmp/new-feed" "$state/own-feed"
+    cp "$tmp/feed" "$feed"
+    chmod 644 "$feed"
+fi
+if [ -x "$init" ]; then "$init" stop; fi
+apply_pair "$tmp/after" "$new"
+verify_pair "$new"
+if [ -f "$tmp/config" ]; then cmp -s "$config" "$tmp/config" || fail "Existing configuration changed"; fi
+if [ "$start" = 1 ]; then
+    uci -q delete wirehound.main.setup_pending || true
+    uci set wirehound.main.access=loopback
+    uci set wirehound.main.enabled=1
+    uci commit wirehound
+fi
+if [ "$start" = 1 ]; then
+    "$init" enable
+elif [ -n "$old" ]; then
+    restore_boot
+fi
+if [ "$running" = 1 ] || [ "$start" = 1 ]; then
+    resume
+else
+    "$init" stop
+fi
+if [ "$action" = rollback ]; then
+    rm -f "$state/previous"
+elif [ -n "$old" ]; then
+    cp "$tmp/original" "$state/previous"
+fi
+cp "$tmp/target" "$state/current"
+if [ "$0" != "$state/manager.sh" ]; then
+    cp "$0" "$state/.manager-new" && chmod 600 "$state/.manager-new" && mv "$state/.manager-new" "$state/manager.sh" || fail "Cannot save local manager"
+fi
+dirty=0
+report

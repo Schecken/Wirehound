@@ -212,11 +212,16 @@ func alertPanels(ctx context.Context, tx *sql.Tx, s *model.Summary, f model.Filt
 	findingWhere, reviewWhere := "", ""
 	if mode == "open" {
 		findingWhere = " AND state='open'"
-		reviewWhere = " AND r.state IS NULL"
+		reviewWhere = " AND r.state IS NULL AND q.token IS NULL"
 	}
 	if mode == "history" {
 		findingWhere = " AND state!='open'"
-		reviewWhere = " AND r.state IS NOT NULL"
+		reviewWhere = " AND (r.state IS NOT NULL OR q.token IS NOT NULL)"
+		if offset == 0 {
+			if err := hiddenRepeats(ctx, tx, s, f.Dataset); err != nil {
+				return err
+			}
+		}
 	}
 	for _, report := range []struct {
 		dst  *[]model.Line
@@ -282,7 +287,7 @@ func alertPanels(ctx context.Context, tx *sql.Tx, s *model.Summary, f model.Filt
 		}
 		alertWhere += " AND a.id NOT GLOB 'packet/country/*'"
 	}
-	rows, e := tx.QueryContext(ctx, "SELECT CASE WHEN a.id LIKE 'packet/behavior/%' THEN title WHEN a.id LIKE 'packet/external/%' THEN 'External IDS · '||title WHEN a.id LIKE 'packet/suricata/%' THEN 'Suricata · '||title WHEN a.id LIKE 'packet/%' THEN 'Wirehound · '||title ELSE title END,src,dst,rule,revision,severity,action,verdict,a.at,a.hits,coalesce(first_ns,a.at),transport,service_port,a.id LIKE 'packet/mac/%',a.id,coalesce(r.state,'open'),coalesce(a.scope,'') FROM signature a LEFT JOIN alert_review r ON r.dataset=a.dataset AND r.id=a.id"+alertWhere+" ORDER BY a.at DESC,a.id LIMIT 100 OFFSET ?", append(vals, offset)...)
+	rows, e := tx.QueryContext(ctx, "SELECT CASE WHEN a.id LIKE 'packet/behavior/%' THEN title WHEN a.id LIKE 'packet/external/%' THEN 'External IDS · '||title WHEN a.id LIKE 'packet/suricata/%' THEN 'Suricata · '||title WHEN a.id LIKE 'packet/%' THEN 'Wirehound · '||title ELSE title END,src,dst,rule,revision,severity,action,verdict,a.at,a.hits,coalesce(first_ns,a.at),transport,service_port,a.id LIKE 'packet/mac/%',a.id,"+alertState+",coalesce(a.scope,''),("+quietKey+") IS NOT NULL"+watchJoin+quietJoin+alertWhere+" ORDER BY a.at DESC,a.id LIMIT 100 OFFSET ?", append(vals, offset)...)
 	if e != nil {
 		return e
 	}
@@ -298,12 +303,12 @@ func alertPanels(ctx context.Context, tx *sql.Tx, s *model.Summary, f model.Filt
 		var rule, rev, sev, at, hits, first int64
 		var transport string
 		var port sql.NullInt64
-		var changed bool
+		var changed, canHide bool
 		var alertID, state, scope string
-		if e = rows.Scan(&title, &src, &dst, &rule, &rev, &sev, &action, &verdict, &at, &hits, &first, &transport, &port, &changed, &alertID, &state, &scope); e != nil {
+		if e = rows.Scan(&title, &src, &dst, &rule, &rev, &sev, &action, &verdict, &at, &hits, &first, &transport, &port, &changed, &alertID, &state, &scope, &canHide); e != nil {
 			return e
 		}
-		review := model.AlertReview{ID: alertID, State: state, Version: fmt.Sprintf("%d/%d", at, hits)}
+		review := model.AlertReview{CanHide: canHide && state != "hidden", ID: alertID, State: state, Version: fmt.Sprintf("%d/%d", at, hits)}
 		if changed {
 			alertID = ""
 		}
@@ -340,11 +345,29 @@ func alertPanels(ctx context.Context, tx *sql.Tx, s *model.Summary, f model.Filt
 		case strings.HasPrefix(alertID, "packet/behavior/") || changed:
 			review.Priority = "Information"
 		}
+		review.Hint = alertExplanation(review.ID, rule, rev, action, verdict)
+		describeNotice(&review, rule, rev, src, dst, scope)
+		display := title
+		if review.Headline != "" {
+			display = review.Headline
+		}
 		if !changed && rule > 0 && src != "" {
 			if dst != "" && scope != "" && !strings.HasPrefix(alertID, "packet/upload/") && rule != returning && rule != spike && rule != 9900044 {
-				signals = append(signals, incidentSignal{len(s.Reviews), scope, state, src, dst, title, at, rule})
+				signals = append(signals, incidentSignal{len(s.Reviews), scope, state, src, dst, display, at, rule})
 			}
-			review.Related = fmt.Sprintf("%s/%s/%d/%s/%s/%s", scope, src, rule, state, review.Priority, title)
+			groupLabel := title
+			// These rules measure the sender across peers. Amounts and
+			// example destinations can change with every observation.
+			if scope != "" && (strings.HasPrefix(alertID, "packet/upload/") ||
+				(rule == spike && strings.HasPrefix(alertID, "packet/behavior/"))) {
+				groupLabel = fmt.Sprintf("%s/%d", strings.SplitN(alertID, "/", 3)[1], rev)
+			}
+			// The measured interval in a keepalive title can drift between
+			// days. Fold only the same local address and the same peer.
+			if rule == 9900043 && strings.HasPrefix(alertID, "packet/behavior/") && dst != "" && scope != "" {
+				groupLabel = "cadence/" + dst
+			}
+			review.Related = fmt.Sprintf("%s/%s/%d/%s/%s/%s", scope, src, rule, state, review.Priority, groupLabel)
 		}
 		if inbox && len(candidates) < 5 && !changed && scope != "" {
 			client, _ := netip.ParseAddr(src)
@@ -353,7 +376,6 @@ func alertPanels(ctx context.Context, tx *sql.Tx, s *model.Summary, f model.Filt
 				candidates = append(candidates, candidate{len(s.Reviews), model.CountryEvent{Scope: scope, Src: src, Dst: dst, Peer: dst, Last: stamp(at)}})
 			}
 		}
-		review.Hint = alertExplanation(review.ID, rule, action, verdict)
 		s.Reviews = append(s.Reviews, review)
 		if changed {
 			if inbox && state == "open" && at >= recentChange && s.AddressNotice == "" {
@@ -410,25 +432,37 @@ func linkIncidents(reviews []model.AlertReview, signals []incidentSignal) {
 	}
 }
 
-func alertExplanation(id string, rule int64, action, verdict string) string {
+func alertExplanation(id string, rule, revision int64, action, verdict string) string {
 	switch {
 	case strings.HasPrefix(id, "packet/mac/"):
 		return "The MAC address changed. Check the DHCP lease before renaming this device."
 	case strings.HasPrefix(id, "packet/behavior/"):
 		switch rule {
 		case 9900041:
-			return "At least 4 KB on TCP 22, absent yesterday. Check for a new SSH session or backup."
+			if revision >= 2 {
+				return "At least 4 KB sent to one internet address on port 22 since midnight UTC or the last restart, whichever was later. This port was quiet yesterday."
+			}
+			return "At least 4 KB exchanged on port 22, which was quiet yesterday."
 		case 9900042:
 			return "At least 1 MB with a country absent yesterday. Check the app and hosting provider."
 		case 9900043:
-			return "Repeated small uploads at regular intervals. Background sync and keepalives can look similar."
+			return "The timing repeats. It does not tell us what was sent or why."
 		case 9900044:
 			return "The configured traffic budget was reached. No traffic was blocked."
 		case destination:
+			if revision >= 2 {
+				return "Unseen by this device in 24 h. Sent at least 50 MB and 3× its usual upload, more than it received."
+			}
 			return "At least 10 MB in 5 minutes with a destination unseen on this device in the previous 24 hours."
 		case newApp:
+			if revision >= 2 {
+				return "This service was absent in the previous 24 hours. A website can use it without installing an app."
+			}
 			return "The device exchanged at least 2 MB. A website or background service can trigger this without an app install."
 		case returning:
+			if revision >= 2 {
+				return "Unusually large upload after six hours without observed activity. The address is one example."
+			}
 			return "At least 20 MB in 5 minutes after 6 quiet hours. The address shown is one example."
 		case spike:
 			return "At least 50 MB uploaded in 5 minutes, five times the usual volume or more. The address shown is one example."
@@ -502,4 +536,54 @@ func (st *Store) Investigation(ctx context.Context, f model.Filter) (s model.Sum
 	}
 	err = tracePanels(ctx, tx, &s, table, where+extra, append(args, more...), false)
 	return s, err
+}
+
+// Keep the recorded signature intact. Only local rules get a plain-language
+// interpretation. Imported rules can share a number with a built-in rule.
+func describeNotice(r *model.AlertReview, rule, revision int64, src, dst, scope string) {
+	if strings.HasPrefix(r.ID, "packet/upload/") {
+		r.Client, r.Scope = src, scope
+		r.Headline = "Large upload on port 22 · possible remote file transfer"
+		r.NextStep = "Check for a backup or file transfer at this time. If none was planned, review remote access on this device."
+		return
+	}
+	if !strings.HasPrefix(r.ID, "packet/behavior/") {
+		return
+	}
+	r.Client, r.Scope = src, scope
+	switch rule {
+	case 9900043:
+		r.Routine = true
+		r.Headline = "Periodic messages to " + dst
+		if a, err := netip.ParseAddr(dst); err == nil && a.Unmap().IsMulticast() {
+			r.Headline = "Multicast messages to " + dst
+			r.Hint = "This address reaches a group of devices. It does not identify an internet service."
+			switch dst {
+			case "224.0.0.22":
+				r.Headline = "Local network check-in · likely IGMP"
+				r.Hint = "Devices use this address to tell the router which local traffic they want to receive. This is not evidence of an internet upload."
+			case "224.0.0.251", "224.0.0.252", "ff02::fb", "ff02::1:3":
+				r.Headline = "Likely local device discovery"
+				r.Hint = "Devices use this local address to look up names or services nearby."
+			}
+			r.NextStep = "No action needed for this pattern alone."
+		}
+	case 9900042:
+		r.Routine = true
+		r.Hint = "A service used a country not seen yesterday. Hosting locations can change."
+	case 9900041:
+		r.NextStep = "Check whether someone started a remote session or backup on this device."
+	case spike, returning, destination, newApp:
+		if rule != spike && revision < 2 {
+			r.Routine = true
+			r.Hint += " The total includes downloads."
+		} else {
+			r.NextStep = "Check for a backup, sync, or file you shared at this time. If none fits, review the device’s recent apps."
+		}
+	case 9900044:
+		r.NextStep = "Check which devices used the most data before adjusting your budget."
+	}
+	if r.Priority == "High priority" {
+		r.Routine = false
+	}
 }

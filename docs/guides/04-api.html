@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard HTTP API · Wirehound</title><link rel="stylesheet" href="guide.css">
+<header><a href="../index.html"><img src="hound.svg" alt="" width="35"> Wirehound</a>
+<a href="index.html">Guides</a><a href="../index.html#start">Get started</a></header>
+<main><nav><a href="index.html">← All guides</a><div class="toc"><a href="#local-session-and-filters">Local session and filters</a><a href="#read-traffic">Read traffic</a><a href="#rules-and-actions">Rules and actions</a><a href="#device-names">Device names</a><a href="#daily-comparisons">Daily comparisons</a><a href="#alert-and-privacy-detail">Alert and privacy detail</a><a href="#capture-jobs">Capture jobs</a><a href="#signed-intelligence">Signed intelligence</a></div><details><summary>On this page</summary><a href="#local-session-and-filters">Local session and filters</a><a href="#read-traffic">Read traffic</a><a href="#rules-and-actions">Rules and actions</a><a href="#device-names">Device names</a><a href="#daily-comparisons">Daily comparisons</a><a href="#alert-and-privacy-detail">Alert and privacy detail</a><a href="#capture-jobs">Capture jobs</a><a href="#signed-intelligence">Signed intelligence</a></details></nav><article><h1 id="dashboard-http-api">Dashboard HTTP API</h1>
+<p>Read the <a href="files/contracts/openapi.json">OpenAPI contract</a> for request and response fields. Paths below use <code>/api/v1</code> unless marked as root paths. Keep the session and dashboard on the same origin.</p>
+<h2 id="local-session-and-filters">Local session and filters</h2>
+<ul>
+<li><strong>Loopback</strong> — Open the printed IP and port. Submit the single-use terminal code to root <code>POST /session</code> as a URL-encoded <code>code</code> field (1 KiB form limit). Success redirects to <code>/</code>. The HttpOnly, SameSite=Strict session expires after 24 hours or on restart. Restart for a new code.</li>
+<li><strong>LAN</strong> — Password-protected HTTPS and shared access have different permissions. HTTPS sets Secure cookies. Shared dashboards expose only the configured live dataset. Shared settings can permit changes by anyone with dashboard access. Keep credentials out of URLs.</li>
+<li><strong>Filters</strong> — Supply one <code>dataset</code>. Optional <code>from</code> and <code>to</code> use UTC RFC3339 ending in <code>Z</code>. Event end times include the start and exclude the end. Omit empty bounds. Unknown or repeated parameters and empty or reversed intervals return 400.</li>
+<li><strong>Failures</strong> — Expect 401 without a required session, 403 for denied access, 404 for missing resources, and 503 for unavailable storage. Missing data is never a measured zero.</li>
+</ul>
+<h2 id="read-traffic">Read traffic</h2>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>GET</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/health</code></td>
+<td>Storage readiness</td>
+</tr>
+<tr>
+<td><code>/capabilities</code></td>
+<td>Profile and feature availability</td>
+</tr>
+<tr>
+<td><code>/overview?dataset=demo</code></td>
+<td><a href="files/contracts/overview.json">Example totals and coverage</a></td>
+</tr>
+<tr>
+<td><code>/usage?dataset=demo</code></td>
+<td>Top ten identified entries by total bytes then name. Other collects the rest. Unknown and Unlocated mark missing labels.</td>
+</tr>
+<tr>
+<td><code>/report?dataset=demo</code></td>
+<td>Totals, rankings, inventory, activity, evidence, receiver health, retention, alerts, findings, and deliveries</td>
+</tr>
+</tbody>
+</table></div>
+<p>Traffic filters include <code>scope</code>, <code>client</code> (local address or identity), <code>direction</code>, <code>protocol</code>, <code>country</code>, <code>domain</code>, <code>service</code>, <code>category</code>, and <code>q</code> (substring). Findings and deliveries use dataset and time independently of traffic labels.</p>
+<p><a href="files/docs/showcase/guide/usage.png" title="Open full-size screenshot"><img alt="Internet usage for all devices showing 3.5 KB total, 2.6 KB downloaded, and 864 B uploaded" loading="lazy" src="files/docs/showcase/guide/usage.png"/></a></p>
+<p><em>The dashboard rounds each byte count for display. Use the API’s decimal byte strings for exact comparisons.</em></p>
+<p>Root <code>GET /export</code> accepts dataset, time and conversation filters, and ascending frame ordinals. It verifies up to 64 frames (4 MiB combined) and returns PCAPNG with captured bytes, link types, original lengths, and nanosecond timestamps. Any missing or changed frame fails the download. Never send source paths.</p>
+<h2 id="rules-and-actions">Rules and actions</h2>
+<p>Use same-origin dashboard forms. Root <code>POST /rules</code> takes the dataset, local policy JSON without routes, and <code>mode=preview</code> or <code>mode=apply</code>. Root <code>POST /action</code> takes dataset, finding ID, and state. Normal changes require configuration access and the embedded CSRF value. The shared live rule editor has a separate bounded path using <code>X-Wirehound-Policy: live</code>. Opening Settings writes nothing.</p>
+<h2 id="device-names">Device names</h2>
+<p><code>GET /local</code> returns observed or configured <code>Hosts[].Name</code>, saved <code>Alias</code>, device <code>Evidence</code>, and optional vendor <code>Manufacturer</code>. A vendor is never a hostname. Recent names may persist for under ten minutes with matching scoped address and hardware. Conflicting hardware suppresses automatic identification.</p>
+<p><code>GET /hostname?key=&lt;IconKey&gt;</code> requires <code>X-Wirehound-Lookup</code> set to <code>PTR</code> (local resolver) or <code>mDNS</code> (one direct request to an eligible private IPv4 device). <strong>Find name</strong> checks existing evidence before trying these methods. Success returns plain text without saving. A 404 means no usable name, 503 a resolver failure. Stop on access denial (403), stale device (409), rate limit (429), or transport error.</p>
+<h2 id="daily-comparisons">Daily comparisons</h2>
+<p>For the active dataset, use <code>GET /pulse</code> for the daily report, <code>?history=1</code> for retained history, or <code>?probe=1</code> for capture health. NetFlow daily totals cover accepted Internet transfers ending on receipt day or the previous UTC day. Older transfers retain their ledger timestamps.</p>
+<p><code>GET /pulse?week=1</code> returns Unix seconds in <code>Now</code> and up to eight UTC days in <code>Days</code>, newest first. The extra day supports the earliest comparison. Check <code>Partial</code> and device <code>Limited</code>. Device <code>Hours</code> holds 24 totals. Optional <code>Breakdown</code> contains hourly <code>Video</code>, <code>Social</code>, and <code>Up</code>. Derive Other by subtracting Video and Social. Derive download by subtracting Up. Network <code>HourUp</code> and <code>HourDown</code> cannot establish individual device directions. Keep missing splits unavailable.</p>
+<h2 id="alert-and-privacy-detail">Alert and privacy detail</h2>
+<h3 id="advertising-evidence">Advertising evidence</h3>
+<ul>
+<li><strong>Inspector</strong> — <code>AdContacts.Top</code> and <code>Providers</code> rank up to eight domains and providers independently. <code>ProviderCount</code> and <code>Domains</code> describe the whole sample. Provider <code>Destinations</code> lists up to three top domains by total traffic. Directional bytes are decimal strings. <code>Purpose</code> describes a typical service, never proven content.</li>
+<li><strong>Daily</strong> — Up to 16 <code>AdDestinations</code> per device include hostname, provider, category, name method, integer direction totals, and first and last Unix seconds. <code>Service</code> identifies an app family. <code>Custom</code> marks a changed classification. Entries are subsets of <code>Ads</code>. Any remainder lacks detail.</li>
+<li><strong>Readable requests</strong> — Signed-in direct monitor sessions with inspection access can see <code>AdFieldCheck</code> and <code>Fields</code>. A type confirms at least one matching readable HTTP request without revealing its value, timestamp, or frequency. Missing types prove nothing. Disabling checks preserves earlier observations. Shared and NetFlow dashboards omit field types.</li>
+</ul>
+<p>Use <code>GET /endpoint-rules</code> with the existing CSRF header to read the current preferences and ETag. <code>AdFields</code> defaults to false for an administrator. Shared dashboards omit this private flag and preserve it during other changes. To change the flag use the signed-in administrator's direct monitor with the normal same-origin JSON PUT, CSRF token, <code>If-Match</code> and <code>X-Wirehound-Ad-Fields: change</code>. Preserve all other settings. A change without the confirmation or without permission returns 403. A stale ETag returns 412. Settings transfers exclude this preference.</p>
+<h3 id="country-watches">Country watches</h3>
+<p><code>GET /country-groups?dataset=demo&amp;country=HK&amp;view=open</code> reads the newest 1,024 retained records before filtering by <code>open</code> or <code>history</code>. <code>Limited</code> marks truncation. Read original directional records via <code>/country-events</code>. Neither changes review state.</p>
+<ul>
+<li><code>Hits</code> equals sent and received matches plus <code>UnresolvedHits</code>. <code>RepeatHits</code> counts later five-minute windows for the same scoped addresses, name, transport, and remote port. <code>PreviouslyReviewed</code> can overlap. <code>CurrentName</code> is the current workspace label.</li>
+<li><strong>Category</strong> combines similar routes in the browser. UDP port 123 suggests clock sync. This differs from an ad provider’s <code>Category</code>. <strong>Time</strong> reads events across both review states.</li>
+<li>Optional <code>Baseline.Day</code> is UTC midnight for the latest match. <code>Seen</code> counts comparable prior days with traffic to that country across any service, even before the watch began. Missing baseline means unavailable. Zero means absent from the sample.</li>
+<li>Require one hardware identity at that address and an active matching hour with country evidence. Compare 3–7 earlier days with the same address and identity, at least 20 hours of report coverage, 12 active device hours, and some located traffic. Exclude ambiguous, partial, or limited observations. This cannot identify every alert’s source device.</li>
+</ul>
+<h3 id="coverage-and-provider-estimates">Coverage and provider estimates</h3>
+<p>For <code>GET /inspector</code>, compare <code>AdCheckedBytes</code> with <code>Usage.Total - WireGuardBytes</code>. Outside-tunnel named bytes equal <code>HostnameBytes - WireGuardNamed</code> and may exceed checked bytes. Use exact integers and skip missing or zero denominators.</p>
+<p><code>/local</code> can include <code>WireGuard[].Role</code>. Daily devices may have <code>WireGuardRole</code> and per-peer <code>VPN</code> roles. <code>client</code>, <code>server</code>, and <code>mixed</code> describe the local device. Omission means unknown. A port or label alone cannot determine a role.</p>
+<p>An optional <code>ProbableProviders</code> object on a daily device or a completed, unfiltered device Inspector response contains numeric <code>Unnamed</code>, boolean <code>Limited</code> and up to 16 <code>Rows</code>. Each row carries a built-in <code>Provider</code>, <code>Confidence</code> (<code>low</code> or <code>moderate</code>), <code>Upload</code> and <code>Download</code> in bytes. The key is provider plus confidence. Rows are disjoint subsets of the sampled unnamed bytes on web ports outside WireGuard. Their sum never exceeds <code>Unnamed</code>. Empty rows indicate a measured sample with no retained estimate. An omitted object means unknown. Keep these bytes in their original traffic totals. Never add them to <code>Resolved</code>, <code>HostnameBytes</code>, <code>AdCheckedBytes</code>, ads, fields or alerts.</p>
+<p>Only committed direct observations support <a href="ad-privacy.html#what-does-a-probable-provider-mean">provider confidence</a>. The index is bounded to two five-minute windows of 1,024 addresses and 1,024 device endpoints each. The Inspector uses recent device summaries, up to 1,024 closed device windows, without exposing peer evidence. Incomplete coverage or discarded rows can set <code>Limited</code>. The daily checkpoint omits tentative matches for an open window. After restart, a partially observed period is skipped. Saved daily data needs no migration.</p>
+<p>Daily <code>Visibility</code> preserves the original measured intersections. The optional <code>SiteTraffic</code> sample can begin later. Its <code>Bytes</code> includes <code>WireGuard</code>. Subtract that counter to get outside traffic. <code>WireGuardUpload</code> is the sent tunnel subset. <code>Named</code>, <code>Upload</code>, <code>UploadNamed</code>, <code>TCP443</code>, <code>TCP443Named</code>, <code>UDP443</code> and <code>UDP443Named</code> cover only the outside subset. Never sum overlapping directions and ports. Check each sample against the device’s <code>Up + Down</code>. Legacy days with potentially matched peer names keep their original totals as limited, non-comparable history.</p>
+<p><code>GET /pulse</code> includes <code>AdProviderPeriods</code> on devices with retained timing evidence. It counts the union of active five-minute windows across categories of each provider within a UTC day. <code>AdPeriods</code> retains the category-specific counts. Each <code>AdUploads</code> key gives the sent portion of the matching <code>Ads</code> total. A missing key means the split is unknown, including after compaction or an upgrade mid-day. <code>TrackerDays</code> and <code>TrackerNamed</code> map UTC midnight timestamps to listed and named bytes respectively. Missing coverage is distinct from a measured zero. Older positive matches can lack a named-byte denominator.</p>
+<p>Each daily device can include <code>NameCoverage</code>. For new observations, <code>Observed</code> counts usable direct handshake and HTTP names, <code>DNS</code> counts probable DNS associations and <code>Recorded</code> counts other retained names, including an imported name without matching direct evidence. Their byte counts sum to <code>Resolved</code>. The remaining bytes fall into <code>TCP443</code>, <code>UDP443</code>, <code>OtherTCP</code>, <code>OtherUDP</code> or <code>OtherIP</code> by transport and remote port. All eight fields sum to <code>Up + Down</code>. The split is omitted when unavailable or inconsistent. Preserve that distinction when combining devices. These fields do not add traffic to totals. Earlier summaries cannot recover the split during a mid-day upgrade.</p>
+<h2 id="capture-jobs">Capture jobs</h2>
+<p>One authenticated local session has one launch-time role. View allows summaries. Inspect adds packet detail, recording manifests and decode jobs. Export adds file downloads. Admin also permits rule and finding changes. Downloading a job result additionally requires the server flag <code>--allow-ring-export</code>. The server accepts only the session's exact origin for job mutations. Send the dashboard value in X-Wirehound-CSRF. Job IDs contain no paths.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GET /recordings</td>
+<td>Closed segment manifest, oldest accessible timestamp, decoder and export availability</td>
+</tr>
+<tr>
+<td>POST /capture-jobs</td>
+<td>JSON selection from 1–16 segment IDs, optionally constrained by endpoint Address and UTC From and To. Imported Dataset and 1–64 ascending Frames may be used instead for Deep decoding. Returns 202 with ID</td>
+</tr>
+<tr>
+<td>GET /capture-jobs/{id}</td>
+<td>202 while running, then 50 packets per page. Use offset and packet as zero-based absolute indices. Hex is limited to 4 KiB</td>
+</tr>
+<tr>
+<td>POST /capture-jobs/{id}</td>
+<td>JSON array of 1–64 ascending zero-based result indices for audited PCAPNG export</td>
+</tr>
+<tr>
+<td>DELETE /capture-jobs/{id}</td>
+<td>Cancel execution and discard results. Later lookups return 410</td>
+</tr>
+</tbody>
+</table></div>
+<p>Selection, verification and decode run outside ingest transactions. Snapshot limits are 4 MiB of frame data and 4,096 packets per job. Missing or changed selected segments fail the whole operation. A verified snapshot survives later rotation. There are at most two jobs, one by default. The basic inspector remains available with zero decoder jobs. Jobs have a ten-second processing deadline and two-minute lifetime. Deep decoding uses TShark in a temporary profile with name resolution disabled, fixed arguments, an optional 256-byte display filter, six-second timeout and 1 MiB output limit. Only trusted system installations are eligible. The helper runs as the local user with access to installed system plugins. It is not an OS sandbox.</p>
+<p>Original segment ID, ordinal and interface remain attached through sorting and filtering. Streams are scoped to the selected input. Missing neighbours may change stream numbering or leave an incomplete stream. A successful selection never implies continuous upstream coverage.</p>
+<h2 id="signed-intelligence">Signed intelligence</h2>
+<p>POST /directory requires an authenticated administrator, same-origin Origin, X-Wirehound-CSRF and an explicit X-Wirehound-Source value. Use offline-file with a signed envelope of at most 4 MiB, internet-once without a body after confirming the configured publisher URL, or rollback without a body. The server rejects an unconfigured key, busy updates, invalid signatures and version replays. A successful response reports Configured, URL, Version, History and Rollback. The update changes future attribution only. See the <a href="11-operator.html">operator guide</a>.</p><footer><a href="index.html">All guides</a><a href="#">Back to top ↑</a></footer></article></main></html>

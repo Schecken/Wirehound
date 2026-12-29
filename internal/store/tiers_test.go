@@ -95,29 +95,34 @@ func TestHistoryTiers(t *testing.T) {
 		from := time.Unix(start, 0).UTC()
 		to := from.Add(duration)
 		q := model.LocalQuery{Filter: model.Filter{Dataset: "lab", From: &from, To: &to}}
-		for i := 0; i < 200; i++ {
-			st.history.next = time.Time{}
-			r, err := st.Inspector(ctx, q, "window", now)
-			if err != nil || i == 199 {
-				t.Fatal(duration, err)
-			}
-			if !r.Pending {
+		// A ranking can also span multiple 150 ms scan slices under load.
+		// Consume the same bounded pending contract as the window view.
+		read := func(span string) model.InspectorHistory {
+			t.Helper()
+			for range 200 {
 				st.history.next = time.Time{}
-				fast, e := st.Inspector(ctx, q, "apps", now)
-				if e != nil || fast.Pending || fast.Bins == nil || len(fast.Bins)+len(fast.Peers)+len(fast.Connections) != 0 || fast.Profile != nil || fast.Report != nil || !reflect.DeepEqual(fast.Usage, r.Usage) {
-					t.Fatal(e, fast)
+				r, err := st.Inspector(ctx, q, span, now)
+				if err != nil {
+					t.Fatal(duration, span, err)
 				}
-				if r.Report == nil || r.Report.Total != "2100" || len(r.Report.Rankings) != 7 || len(r.Connections) != 2 {
-					t.Fatalf("interval %s report %+v pairs %v", duration, r.Report, r.Connections)
+				if !r.Pending {
+					return r
 				}
-				for _, want := range r.Report.Rankings {
-					st.history.next = time.Time{}
-					one, e := st.Inspector(ctx, q, want.Title, now)
-					if e != nil || one.Pending || one.Report == nil || one.Report.Total != "2100" || len(one.Report.Rankings) != 1 || !reflect.DeepEqual(one.Report.Rankings[0], want) {
-						t.Fatalf("rank %s %v %v vs %v", want.Title, e, one.Report, want)
-					}
-				}
-				break
+			}
+			t.Fatalf("%s %s did not finish", duration, span)
+			return model.InspectorHistory{}
+		}
+		r, fast := read("window"), read("apps")
+		if fast.Bins == nil || len(fast.Bins)+len(fast.Peers)+len(fast.Connections) != 0 || fast.Profile != nil || fast.Report != nil || !reflect.DeepEqual(fast.Usage, r.Usage) {
+			t.Fatal(fast)
+		}
+		if r.Report == nil || r.Report.Total != "2100" || len(r.Report.Rankings) != 7 || len(r.Connections) != 2 {
+			t.Fatalf("interval %s report %+v pairs %v", duration, r.Report, r.Connections)
+		}
+		for _, want := range r.Report.Rankings {
+			one := read(want.Title)
+			if one.Report == nil || one.Report.Total != "2100" || len(one.Report.Rankings) != 1 || !reflect.DeepEqual(one.Report.Rankings[0], want) {
+				t.Fatalf("rank %s %v vs %v", want.Title, one.Report, want)
 			}
 		}
 	}

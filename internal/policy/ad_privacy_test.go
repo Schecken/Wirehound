@@ -58,3 +58,51 @@ func TestAdEndpoint(t *testing.T) {
 		}
 	}
 }
+
+func TestAdPurposeRequiresExactCatalogueHost(t *testing.T) {
+	for _, name := range []string{"o.isx.unity3d.com", "o-sdk.ads.unity3d.com", "configv2.unityads.unity3d.com",
+		"ms.applovin.com", "monetization-sdk.chartboost.com", "impression.appsflyer.com", "view.adjust.com",
+		"googleads.g.doubleclick.net", "pubads.g.doubleclick.net", "app.appsflyer.com", "app.adjust.com", "s2s.adjust.com",
+		"api2.amplitude.com", "api.eu.amplitude.com", "www.google-analytics.com", "region1.google-analytics.com"} {
+		service, ok := AdEndpoint(name)
+		if !ok || service.Purpose(name) == "" || service.Purpose("edge."+name) != "" {
+			t.Fatalf("invalid host-specific purpose for %s", name)
+		}
+		service.Provider = "My custom label"
+		if service.Purpose(name) != "" {
+			t.Fatal("assigned catalogue purpose to user-supplied name")
+		}
+	}
+}
+
+func TestPrivacyServiceDistinctions(t *testing.T) {
+	for host, want := range map[string]string{
+		"pagead2.googlesyndication.com":  "Probable AdSense or Google Publisher Tag",
+		"adsensecustomsearchads.com":     "AdSense Custom Search Ads",
+		"www.googletagmanager.com":       "tag delivery",
+		"googleads.g.doubleclick.net":    "DoubleClick",
+		"securepubads.g.doubleclick.net": "Google Publisher Tag",
+		"www.googleadservices.com":       "conversion",
+		"admob.com":                      "Google AdMob",
+		"apps.admob.com":                 "Google AdMob",
+		"www.google-analytics.com":       "Google Analytics measurement",
+		"app-measurement.com":            "Google app analytics",
+		"analytics.tiktok.com":           "TikTok Ads",
+		"ads.youtube.com":                "YouTube Ads",
+	} {
+		s, ok := AdEndpoint(host)
+		if !ok || !strings.Contains(s.Purpose(host), want) || s.Purpose(strings.ToUpper(host)+".") != s.Purpose(host) {
+			t.Errorf("missing service for %s: %q", host, s.Purpose(host))
+		}
+		for _, other := range []string{"edge." + host, "fake" + host, host + ".invalid", host + ".."} {
+			if s.Purpose(other) != "" {
+				t.Errorf("%s inherited purpose", other)
+			}
+		}
+	}
+	for _, host := range []string{"googletagmanager.com", "accounts.google.com", "www.google.com", "www.googleapis.com", "cdn.googletagmanager.com", "www.googletagmanager.com.example.org", "fakewww.googletagmanager.com"} {
+		if _, ok := AdEndpoint(host); ok {
+			t.Errorf("classified unrelated host %s", host)
+		}
+	}
+}

@@ -1,0 +1,143 @@
+#!/bin/sh
+# rpcd plugin for the stock LuCI package. Keep package transactions off the RPC timeout.
+case "$1:$2" in
+ list:) echo '{"health":{},"check":{},"apply":{"action":"s","current":"s","target":"s"}}'; exit 0 ;;
+ call:health|call:check|call:apply) ;;
+ *) exit 1 ;;
+esac
+umask 077
+state=/etc/wirehound-installer
+manager=$state/manager.sh
+init=/etc/init.d/wirehound
+error() { printf '{"error":"%s"}\n' "$1"; exit 0; }
+valid() {
+ case "$1" in ''|*[!0-9.r-]*) return 1;; esac
+ echo "$1" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-r?[0-9]+$'; }
+receipt() {
+ local value
+ [ -f "$state/$1" ] && [ ! -L "$state/$1" ] || return 1
+ value=$(head -n1 "$state/$1" 2>/dev/null)
+ valid "$value" && printf '%s' "$value"
+}
+# installer.py embeds this same standalone check. A stopped service or a locked
+# drive still has a saved storage requirement. Never infer it from a live mount.
+rollback_policy() {
+ local changes section volume name
+ changes=$(uci -q changes wirehound) || { echo settings; return; }
+ if [ -n "$changes" ]; then echo pending; return; fi
+ section=$(uci -q show wirehound.main) || { echo settings; return; }
+ if ! printf '%s\n' "$section" | grep -qx 'wirehound\.main=wirehound'; then
+  echo settings
+  return
+ fi
+ # RAM can be absent in defaults or explicitly empty after the setup wizard.
+ if printf '%s\n' "$section" | grep -q '^wirehound\.main\.volume='; then
+  volume=$(uci -q get wirehound.main.volume) || { echo settings; return; }
+  if [ -z "$volume" ]; then echo ready; return; fi
+  name=${volume#luks:}
+  case "$name" in ''|list|*[!a-zA-Z0-9_-]*) echo settings; return;; esac
+  if [ "$name" != "$volume" ]; then
+   # Only admit targets whose helper understands the protected selection.
+   case "$1" in 1.0.0-9|1.0.0-r9) ;; *) echo encrypted; return;; esac
+  fi
+ fi
+ echo ready
+}
+managed_rollback_policy() {
+ # A package-only update can leave an older manager that never rechecks the
+ # saved volume after staging. This marker describes capability, not trust.
+ if ! grep -Fqx '# Wirehound rollback guard v1' "$manager"; then
+  echo installer
+  return
+ fi
+ rollback_policy "$1"
+}
+current=$(receipt current)
+previous=$(receipt previous)
+[ "$previous" != "$current" ] || previous=
+managed=0
+[ -n "$current" ] && [ -f "$manager" ] && [ ! -L "$manager" ] && managed=1
+if [ "$2" = health ]; then
+ . /usr/share/libubox/jshn.sh
+ json_init
+ json_add_boolean managed "$managed"
+ json_add_string current "$current"
+ json_add_string previous "$previous"
+ if [ -f "$state/result" ]; then
+  result=$(head -n1 "$state/result")
+  if [ "$result" = running ] && (exec 8<"$state"; flock -n 8); then result=interrupted; fi
+  json_add_string result "$result"
+  # The service and its init script can be absent between package operations.
+  if [ "$result" = running ]; then
+   json_add_string dashboard updating
+   json_dump
+   exit 0
+  fi
+ fi
+ if "$init" enabled && [ "$(uci -q get wirehound.main.enabled)" = 1 ]; then json_add_boolean boot 1; else json_add_boolean boot 0; fi
+ port=$(uci -q get wirehound.main.port)
+ dashboard=stopped
+ if "$init" running >/dev/null 2>&1; then
+  dashboard=unreachable
+  case "$port" in
+   ''|*[!0-9]*|??????*) ;;
+   *) wget -q -T 2 -Y off -O /dev/null "http://127.0.0.1:$port/" && dashboard=ready ;;
+  esac
+ fi
+ json_add_string dashboard "$dashboard"
+ policy=
+ if [ "$managed" = 1 ] && [ -n "$previous" ]; then
+  policy=$(managed_rollback_policy "$previous")
+  json_add_string rollback "$policy"
+ fi
+ volume=$(uci -q get wirehound.main.volume)
+ dir=/tmp/wirehound
+ case "$volume" in luks:*) json_add_boolean encrypted 1;; esac
+ if [ "$policy" = settings ] || [ "$volume" = @list ]; then dir=
+ elif [ -n "$volume" ]; then dir=$(/usr/libexec/wirehound-volume "$volume" 2>/dev/null) || dir=; fi
+ json_add_string storage "$dir"
+ if [ -n "$dir" ] && [ -d "$dir" ]; then
+  free=$(df -k "$dir" | awk 'END {print $4}')
+  case "$free" in ''|*[!0-9]*) ;; *) json_add_int free "$free";; esac
+ fi
+ json_add_string offload "$(uci -q get 'firewall.@defaults[0].flow_offloading')"
+ json_add_string hardware "$(uci -q get 'firewall.@defaults[0].flow_offloading_hw')"
+ if [ -n "$(uci -q changes wirehound)" ]; then json_add_boolean pending 1; fi
+ json_dump
+ exit 0
+fi
+[ "$managed" = 1 ] || error unmanaged
+[ -z "$(uci -q changes wirehound)" ] || error pending
+export WH_CURRENT="$current"
+if [ "$2" = check ]; then
+ output=$(sh "$manager" check-feed 2>&1) || error check
+ candidate=$(echo "$output" | awk '/^Candidate / {print $2}')
+ valid "$candidate" || error check
+ printf '{"current":"%s","target":"%s"}\n' "$current" "$candidate"
+ exit 0
+fi
+IFS= read -r -n 512 body
+field() { printf '%s\n' "$body" | jsonfilter -e "@.$1" 2>/dev/null; }
+[ "$(field current)" = "$current" ] || error changed
+WH_TARGET=$(field target)
+valid "$WH_TARGET" || error changed
+export WH_TARGET
+case "$(field action)" in
+ upgrade) [ "$WH_TARGET" != "$current" ] || error changed; mode=apply-feed ;;
+ rollback)
+  [ "$WH_TARGET" = "$previous" ] && [ "$WH_TARGET" != "$current" ] || error changed
+  policy=$(managed_rollback_policy "$WH_TARGET")
+  [ "$policy" = ready ] || error "$policy"
+  mode=restore-feed ;;
+ *) error invalid ;;
+esac
+# The installer rechecks ownership, both versions and the target under its own lock.
+exec 8<"$state"
+flock -n 8 || error busy
+echo running >"$state/result" || error busy
+(
+ trap '' HUP
+ if sh "$manager" "$mode"; then result=complete; else result=failed; fi
+ echo "$result" >"$state/result"
+) </dev/null >/dev/null 2>&1 &
+echo '{"accepted":true}'

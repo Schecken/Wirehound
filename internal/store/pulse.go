@@ -12,6 +12,7 @@ import (
 	"maps"
 	"math/big"
 	"math/bits"
+	"net/netip"
 	"os"
 	"runtime"
 	"strconv"
@@ -21,6 +22,7 @@ import (
 
 	"golang.org/x/sys/unix"
 	"wirehound/internal/model"
+	"wirehound/internal/passive"
 	"wirehound/internal/policy"
 	"wirehound/internal/source"
 )
@@ -29,41 +31,59 @@ const pulseSchema = `CREATE TABLE IF NOT EXISTS budget_day(dataset TEXT REFERENC
 CREATE TABLE IF NOT EXISTS device_day(dataset TEXT REFERENCES dataset(id) ON DELETE CASCADE, day INTEGER, body BLOB NOT NULL, PRIMARY KEY(dataset,day)) WITHOUT ROWID;`
 
 type activityDelta struct {
+	monitored, ambiguous, classified                                bool
+	tag                                                             uint16
+	wireGuardRole                                                   string
 	at                                                              int64
 	scope, ip, peer, name, mac, app, domain, country, proto, reason string
 	port                                                            uint16
 	upload                                                          bool
+	netFlow                                                         bool
+	fields                                                          passive.AdFields
 	size                                                            uint64
 }
 
 type dailyBook struct {
+	providers providerBook
 	retention int
 	sync.Mutex
+	save            sync.Mutex
 	today, previous *model.Daily
+	unreadable      [2]int64
 	dirty           bool
 	previousDirty   bool
-	cadence         map[[2]string]rhythm
+	recentRoles     map[tunnelSocket]roleTimes
 	pending         map[string]notice
-	emitted         map[string]bool
+	sshSent         map[[2]string]uint64
+	sshEmitted      map[string]bool
 }
 type notice struct {
 	Rule                   int
 	Title, Scope, IP, Peer string
 	At                     int64
 }
-type rhythm struct {
-	last, period int64
-	count        int
-}
 
 func daily(stamp int64) *model.Daily {
 	return &model.Daily{Day: stamp, Devices: map[string]*model.DailyDevice{}}
 }
 func readDay(ctx context.Context, db *sql.DB, id string, stamp int64) *model.Daily {
+	day, _ := loadDay(ctx, db, id, stamp)
+	return day
+}
+
+func loadDay(ctx context.Context, db *sql.DB, id string, stamp int64) (*model.Daily, error) {
 	var raw []byte
-	if db.QueryRowContext(ctx, "SELECT body FROM device_day WHERE dataset=? AND day=? AND length(body)<=131072", id, stamp).Scan(&raw) != nil {
-		return nil
+	err := db.QueryRowContext(ctx, "SELECT body FROM device_day WHERE dataset=? AND day=? AND length(body)<=131072", id, stamp).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
 	}
+	if err != nil {
+		return nil, err
+	}
+	return decodeDay(raw, stamp), nil
+}
+
+func decodeDay(raw []byte, stamp int64) *model.Daily {
 	z, e := zlib.NewReader(bytes.NewReader(raw))
 	if e != nil {
 		return nil
@@ -77,6 +97,35 @@ func readDay(ctx context.Context, db *sql.DB, id string, stamp int64) *model.Dai
 	for _, v := range d.Devices {
 		if v == nil || v.Apps == nil || v.Ads == nil || v.Countries == nil || v.Ports == nil || v.Domains == nil || v.VPN == nil {
 			return nil
+		}
+		if !validBreakdown(v) {
+			v.Breakdown = nil
+		}
+		if !validNameCoverage(v) {
+			v.NameCoverage = nil
+		}
+		if !validVisibility(v) {
+			v.Visibility = nil
+		}
+		if !validSiteTraffic(v) {
+			v.SiteTraffic = nil
+		}
+		if !validProviderSample(v) {
+			v.ProbableProviders = nil
+		}
+		v.WireGuardRole = tunnelRole(v.WireGuardRole)
+		for _, peer := range v.VPN {
+			if peer != nil {
+				peer.Role = tunnelRole(peer.Role)
+			}
+		}
+		for name, sent := range v.AdUploads {
+			if total, ok := v.Ads[name]; !ok || sent > total {
+				delete(v.AdUploads, name)
+			}
+		}
+		if !validAdDestinations(v, stamp) {
+			v.AdDestinations = nil
 		}
 	}
 	return &d
@@ -92,6 +141,26 @@ func (st *Store) startBook(ctx context.Context) {
 	if st.reader.QueryRowContext(ctx, "SELECT max(day) FROM device_day WHERE dataset=?", id).Scan(&stamp) == nil {
 		st.book.today = readDay(ctx, st.reader, id, stamp)
 		st.book.previous = readDay(ctx, st.reader, id, stamp-86400)
+		if d := st.book.today; d != nil && st.settings.MonitorInterface != "" {
+			// No address evidence survives a restart. Do not resume a
+			// partially observed window with a blank conflict list.
+			st.book.providers.resumeAfter = d.Last / providerInterval
+		}
+		if st.settings.MonitorInterface == "" {
+			// A late export can start a missing day, but must never replace
+			// a saved report we could not decode.
+			if st.book.previous == nil {
+				var exists bool
+				err := st.reader.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM device_day WHERE dataset=? AND day=?)", id, stamp-86400).Scan(&exists)
+				if err != nil || exists {
+					st.book.unreadable[1] = stamp - 86400
+				}
+			}
+			if st.book.today == nil {
+				st.book.unreadable[0] = stamp
+				st.book.today, st.book.previous = st.book.previous, nil
+			}
+		}
 	}
 }
 
@@ -122,6 +191,55 @@ func plus(v *uint64, n uint64) bool {
 	*v += n
 	return true
 }
+
+// Only a complete partition can explain the coverage figure. A day that
+// predates these counters must stay without detail even after a later write.
+func validNameCoverage(d *model.DailyDevice) bool {
+	c := d.NameCoverage
+	if c == nil {
+		return false
+	}
+	named, total, missing := c.Observed, d.Up, c.TCP443
+	return plus(&named, c.DNS) && plus(&named, c.Recorded) && named == d.Resolved &&
+		plus(&total, d.Down) && plus(&missing, c.UDP443) && plus(&missing, c.OtherTCP) &&
+		plus(&missing, c.OtherUDP) && plus(&missing, c.OtherIP) && plus(&named, missing) && named == total
+}
+
+func recordNameCoverage(d *model.DailyDevice, a activityDelta) {
+	c := d.NameCoverage
+	if c == nil {
+		return
+	}
+	var counter *uint64
+	switch {
+	case a.domain != "":
+		// A local service override or nDPI changes the application label,
+		// not the source of its name. EVE can replace a prior DNS hint.
+		switch nameMethod(a.reason) {
+		case "TLS SNI", "QUIC SNI", "HTTP Host":
+			counter = &c.Observed
+		case "DNS", "Pi-hole DNS":
+			counter = &c.DNS
+		default:
+			counter = &c.Recorded
+		}
+	case a.proto == "TCP" && a.port == 443:
+		counter = &c.TCP443
+	case a.proto == "UDP" && a.port == 443:
+		counter = &c.UDP443
+	case a.proto == "TCP":
+		counter = &c.OtherTCP
+	case a.proto == "UDP":
+		counter = &c.OtherUDP
+	default:
+		counter = &c.OtherIP
+	}
+	if !plus(counter, a.size) {
+		d.NameCoverage = nil
+		d.Limited = true
+	}
+}
+
 func addMetric(d *model.DailyDevice, items map[string]uint64, k string, n uint64) {
 	if k == "" || k == "Unknown" || k == "Unlocated" {
 		return
@@ -134,6 +252,14 @@ func addMetric(d *model.DailyDevice, items map[string]uint64, k string, n uint64
 	items[k] = v
 }
 
+// A custom provider name may itself contain the separator.
+func adProvider(name string) string {
+	if i := strings.LastIndex(name, " · "); i >= 0 {
+		return name[:i]
+	}
+	return name
+}
+
 // One count per previous UTC day. Missing coverage must never become a zero.
 func providerHistory(prior *model.Daily, stamp int64, id, identity string, limit int) []int {
 	if limit < 1 || limit > 7 || identity == "" || prior == nil || prior.Day != stamp-86400 {
@@ -144,11 +270,10 @@ func providerHistory(prior *model.Daily, stamp int64, id, identity string, limit
 		return nil
 	}
 	history := []int{-1}
-	if !prior.Partial && !prev.Limited && prior.Last-prior.First >= 72000 && activeHours(prev) >= 12 && prev.Resolved > 0 {
+	if !prior.Partial && !prev.Limited && prior.Last-prior.First >= 72000 && activeHours(prev) >= 12 && siteNamed(prev) > 0 {
 		names := make(map[string]struct{}, len(prev.Ads))
 		for name := range prev.Ads {
-			provider, _, _ := strings.Cut(name, " · ")
-			names[provider] = struct{}{}
+			names[adProvider(name)] = struct{}{}
 		}
 		history[0] = len(names)
 	}
@@ -163,10 +288,10 @@ func (b *dailyBook) observe(events []activityDelta, ads policy.AdList, dataset s
 	defer b.Unlock()
 	if b.pending == nil {
 		b.pending = map[string]notice{}
-		b.cadence = map[[2]string]rhythm{}
 	}
 	var last [3]string
 	var previousProto, portLabel string
+	var previousDomain, hostname string
 	var previousPort uint16
 	var id string
 	for _, a := range events {
@@ -174,18 +299,33 @@ func (b *dailyBook) observe(events []activityDelta, ads policy.AdList, dataset s
 			continue
 		}
 		stamp := a.at / 86400 * 86400
+		var window *providerWindow
+		if a.monitored && !a.netFlow {
+			window = b.providerWindow(dataset, a.at)
+			if partial && window != nil {
+				window.incomplete = true
+			}
+		}
+		if a.netFlow && (stamp == b.unreadable[0] || stamp == b.unreadable[1]) {
+			continue
+		}
 		if b.today == nil || stamp > b.today.Day {
 			b.previous = b.today
 			b.previousDirty = b.dirty
 			b.today = daily(stamp)
-			b.cadence = map[[2]string]rhythm{}
-			b.emitted = map[string]bool{}
+			b.sshSent = nil
+			b.sshEmitted = nil
 		}
 		day := b.today
 		if partial {
 			day.Partial = true
 		}
 		if day.Day != stamp {
+			// A receiver may see today's first flow before yesterday's last.
+			// Keep any older unsaved summary until it has been checkpointed.
+			if a.netFlow && day.Day-stamp == 86400 && (b.previous == nil || b.previous.Day < stamp && !b.previousDirty) {
+				b.previous = daily(stamp)
+			}
 			if b.previous == nil || b.previous.Day != stamp {
 				continue
 			}
@@ -209,9 +349,14 @@ func (b *dailyBook) observe(events []activityDelta, ads policy.AdList, dataset s
 		if d == nil {
 			if len(day.Devices) >= 64 {
 				day.Partial = true
+				if window != nil {
+					window.incomplete = true
+				}
 				continue
 			}
 			d = &model.DailyDevice{Scope: a.scope, IP: a.ip, First: a.at, Apps: map[string]uint64{}, Ads: map[string]uint64{}, Countries: map[string]uint64{}, Ports: map[string]uint64{}, Domains: map[string]string{}, VPN: map[string]*model.VPNActivity{}}
+			d.Breakdown = &model.HourlyBreakdown{}
+			d.NameCoverage = &model.NameCoverage{}
 			if a.mac != "" {
 				d.Identity = key(a.scope, a.mac)
 				d.ProviderHistory = providerHistory(b.previous, stamp, id, d.Identity, b.retention)
@@ -229,17 +374,40 @@ func (b *dailyBook) observe(events []activityDelta, ads policy.AdList, dataset s
 			n = &d.Up
 		}
 		if !plus(n, a.size) || !plus(&d.Hours[(a.at-stamp)/3600], a.size) {
+			d.Breakdown = nil
+			d.NameCoverage = nil
+			d.Visibility = nil
+			d.SiteTraffic = nil
+			d.ProbableProviders = nil
+			if window != nil {
+				window.incomplete = true
+			}
 			d.Limited = true
 			continue
 		}
+		// Match the same usable hostnames as the ad sample. Consecutive
+		// transfers often share a label, so validate it once per run.
+		if a.domain != previousDomain {
+			previousDomain, hostname = a.domain, watchDomain(a.domain)
+		}
+		if a.domain != "" && a.domain != "Unknown" && hostname == "" {
+			a.ambiguous = true
+		}
+		a.domain = hostname
 		app := family(a.app, a.domain)
+		recordBreakdown(d, (a.at-stamp)/3600, app, a)
 		// Historical hints are separate from named traffic and can never trigger rules.
 		if d.Evidence == nil {
 			d.Evidence = make(map[string]uint64)
 		}
 		method, confidence := identification(a.reason, a.app, a.domain)
+		recordNameCoverage(d, a)
+		recordVisibility(d, a)
+		if window != nil {
+			window.observe(id, a)
+		}
 		evidence := "Transport only"
-		if app != "" || a.domain != "" && a.domain != "Unknown" {
+		if app != "" || a.domain != "" {
 			evidence = confidence
 			if confidence == "Observed" {
 				evidence = method
@@ -262,8 +430,8 @@ func (b *dailyBook) observe(events []activityDelta, ads policy.AdList, dataset s
 			plus(&d.Named, a.size)
 			addMetric(d, d.Apps, app, a.size)
 		}
-		if a.domain != "" && a.domain != "Unknown" {
-			if len(a.domain) <= 253 && a.peer != "" {
+		if a.domain != "" {
+			if a.peer != "" {
 
 				if confidence == "Observed" || confidence == "Probable" {
 					if d.Associations == nil {
@@ -288,19 +456,20 @@ func (b *dailyBook) observe(events []activityDelta, ads policy.AdList, dataset s
 					}
 				}
 			}
-			plus(&d.Resolved, a.size)
-			if ad, ok := ads.Lookup(a.domain); ok {
+			if !plus(&d.Resolved, a.size) {
+				d.NameCoverage = nil
+				d.Visibility = nil
+				d.SiteTraffic = nil
+				d.Limited = true
+			}
+			// A named VPN peer is not a destination visited through it.
+			if ad, ok := ads.Lookup(a.domain); ok && !wireGuardActivity(a) {
 				name := ad.Provider + " · " + ad.Category
+				before, seen := d.Ads[name]
 				addMetric(d, d.Ads, name, a.size)
-				// One bit per five-minute period per provider, even across restarts.
-				if _, ok := d.Ads[name]; ok {
-					if d.AdWindows == nil {
-						d.AdWindows = make(map[string][5]uint64)
-					}
-					windows := d.AdWindows[name]
-					i := (a.at - stamp) / 300
-					windows[i/64] |= 1 << (i % 64)
-					d.AdWindows[name] = windows
+				if d.Ads[name] > before {
+					recordAdDetail(d, name, seen, a, stamp)
+					recordAdDestination(d, ad, a)
 				}
 			}
 			if app != "" && len(d.Domains) < 32 && len(a.domain) <= 253 && len(app) <= 96 {
@@ -315,7 +484,9 @@ func (b *dailyBook) observe(events []activityDelta, ads policy.AdList, dataset s
 			}
 			addMetric(d, d.Ports, portLabel, a.size)
 		}
-		if a.proto == "UDP" && a.app == "WireGuard" {
+		if wireGuardActivity(a) {
+			b.observeTunnel(dataset, a)
+			d.WireGuardRole = combineRoles(d.WireGuardRole, a.wireGuardRole)
 			k := fmt.Sprintf("%s · %d", a.peer, a.port)
 			v := d.VPN[k]
 			if v == nil && len(d.VPN) < 12 {
@@ -323,6 +494,7 @@ func (b *dailyBook) observe(events []activityDelta, ads policy.AdList, dataset s
 				d.VPN[k] = v
 			}
 			if v != nil {
+				v.Role = combineRoles(v.Role, a.wireGuardRole)
 				if v.Last == 0 || a.at-v.Last > 120 {
 					v.Windows++
 				}
@@ -335,7 +507,9 @@ func (b *dailyBook) observe(events []activityDelta, ads policy.AdList, dataset s
 				}
 			}
 		}
-		if day != b.today || !a.upload || a.mac == "" || day.Partial {
+		// Country changes and regular intervals alone are common background
+		// activity. Keep the traffic in reports without issuing an alert.
+		if day != b.today || !a.upload || a.proto != "TCP" || a.port != 22 || a.mac == "" || day.Partial || b.sshEmitted[id] {
 			continue
 		}
 		prior := b.previous
@@ -343,53 +517,56 @@ func (b *dailyBook) observe(events []activityDelta, ads policy.AdList, dataset s
 			continue
 		}
 		prev := prior.Devices[id]
-		if prev == nil || prev.Limited || d.Limited {
+		if prev == nil || prev.Limited || d.Limited || prev.Ports["TCP 22"] != 0 || activeHours(prev) < 12 {
 			continue
 		}
-		if activeHours(prev) < 12 {
+		addr, err := netip.ParseAddr(a.peer)
+		if err != nil || addr.Zone() != "" || !source.PublicUploadPeer(addr) {
 			continue
 		}
-		emit := func(rule int, text string) {
-			mark := id + strconv.Itoa(rule)
-			if b.emitted[mark] {
-				return
-			}
-			if b.emitted == nil {
-				b.emitted = map[string]bool{}
-			}
-			k := key(id, stamp, rule)
-			if _, ok := b.pending[k]; !ok && len(b.pending) < 128 {
-				b.emitted[mark] = true
-				b.pending[k] = notice{rule, text, a.scope, a.ip, a.peer, a.at}
-			}
+		// Device.Ports includes downloads and other peers. Count only the
+		// observed outbound bytes for this address since startup or UTC midnight.
+		pair := [2]string{id, a.peer}
+		if b.sshSent == nil {
+			b.sshSent = make(map[[2]string]uint64)
+			b.sshEmitted = make(map[string]bool)
 		}
-		if a.proto == "TCP" && a.port == 22 && prev.Ports["TCP 22"] == 0 && d.Ports["TCP 22"] >= 4096 {
-			emit(9900041, "New outbound TCP 22 · possible SSH · absent yesterday")
+		if _, ok := b.sshSent[pair]; !ok && len(b.sshSent) >= 512 {
+			continue
 		}
-		if len(a.country) == 2 && prev.Countries[a.country] == 0 && d.Countries[a.country] >= 1000000 {
-			emit(9900042, "New country since yesterday · "+a.country+" · at least 1 MB")
+		b.sshSent[pair] += a.size
+		if b.sshSent[pair] < 4096 {
+			continue
 		}
-		if a.size < 2048 && a.at > 0 {
-			k := [2]string{id, a.peer}
-			v, ok := b.cadence[k]
-			if !ok && len(b.cadence) >= 512 {
-				continue
-			}
-			delta := a.at - v.last
-			if delta >= 10 {
-				if delta >= 30 && delta <= 600 && delta >= v.period-2 && delta <= v.period+2 {
-					v.count++
-				} else {
-					v.count = 1
-					v.period = delta
-				}
-				v.last = a.at
-				b.cadence[k] = v
-				if v.count == 30 {
-					emit(9900043, fmt.Sprintf("Regular small uploads · every %d seconds · may be a keepalive", delta))
-				}
-			}
+		const rule = 9900041
+		k := key(id, stamp, rule)
+		if _, ok := b.pending[k]; !ok && len(b.pending) < 128 {
+			b.sshEmitted[id] = true
+			b.pending[k] = notice{rule, "Possible SSH connection to " + a.peer + " · 4 KB or more sent", a.scope, a.ip, a.peer, a.at}
 		}
+	}
+}
+
+// Only record detail for a retained provider/category. If a legacy or
+// compacted day already had bytes without detail, its split and timing
+// cannot be reconstructed by observing another transfer later that day.
+func recordAdDetail(d *model.DailyDevice, name string, seen bool, a activityDelta, stamp int64) {
+	if sent, known := d.AdUploads[name]; known || !seen {
+		if d.AdUploads == nil {
+			d.AdUploads = make(map[string]uint64)
+		}
+		if a.upload {
+			sent += a.size // bounded by the successful total update
+		}
+		d.AdUploads[name] = sent
+	}
+	if windows, known := d.AdWindows[name]; known || !seen {
+		if d.AdWindows == nil {
+			d.AdWindows = make(map[string][5]uint64)
+		}
+		i := (a.at - stamp) / 300
+		windows[i/64] |= 1 << (i % 64)
+		d.AdWindows[name] = windows
 	}
 }
 
@@ -400,12 +577,38 @@ func copyDaily(d *model.Daily) *model.Daily {
 	c.Devices = make(map[string]*model.DailyDevice, len(d.Devices))
 	for id, v := range d.Devices {
 		item := *v
+		if v.Breakdown != nil {
+			detail := *v.Breakdown
+			item.Breakdown = &detail
+		}
+		if v.ProbableProviders != nil {
+			sample := *v.ProbableProviders
+			sample.Rows = append([]model.ProviderEstimate{}, sample.Rows...)
+			item.ProbableProviders = &sample
+		}
+		if v.SiteTraffic != nil {
+			sample := *v.SiteTraffic
+			item.SiteTraffic = &sample
+		}
+		if v.Visibility != nil {
+			sample := *v.Visibility
+			item.Visibility = &sample
+		}
+		if v.NameCoverage != nil {
+			detail := *v.NameCoverage
+			item.NameCoverage = &detail
+		}
 		item.Apps = maps.Clone(v.Apps)
 		item.ProviderHistory = append([]int(nil), v.ProviderHistory...)
 		item.Evidence = maps.Clone(v.Evidence)
 		item.Hints = maps.Clone(v.Hints)
 		item.Ads = maps.Clone(v.Ads)
+		item.AdUploads = maps.Clone(v.AdUploads)
 		item.AdWindows = maps.Clone(v.AdWindows)
+		item.AdDestinations = append([]model.AdDestination(nil), v.AdDestinations...)
+		for i := range item.AdDestinations {
+			item.AdDestinations[i].Fields = append([]string(nil), v.AdDestinations[i].Fields...)
+		}
 		item.Ports = maps.Clone(v.Ports)
 		item.Countries = maps.Clone(v.Countries)
 		item.Domains = maps.Clone(v.Domains)
@@ -428,7 +631,7 @@ func copyDaily(d *model.Daily) *model.Daily {
 	return &c
 }
 func compactDaily(d *model.Daily) []byte {
-	for stage := 0; stage < 3; stage++ {
+	for stage := -5; stage < 3; stage++ {
 		raw, err := json.Marshal(d)
 		if err != nil {
 			return nil
@@ -442,9 +645,44 @@ func compactDaily(d *model.Daily) []byte {
 				return buf.Bytes()
 			}
 		}
+		// Preserve existing day totals and visibility ahead of new detail.
+		if stage == -5 {
+			for _, v := range d.Devices {
+				v.Breakdown = nil
+			}
+			continue
+		}
+		if stage == -4 {
+			for _, v := range d.Devices {
+				v.ProbableProviders = nil
+			}
+			continue
+		}
+		if stage == -3 {
+			for _, v := range d.Devices {
+				v.SiteTraffic = nil
+			}
+			continue
+		}
+		if stage == -2 {
+			for _, v := range d.Devices {
+				v.Visibility = nil
+			}
+			continue
+		}
+		// Discard optional endpoint detail before sacrificing any of the
+		// existing daily totals, timing or coverage under storage pressure.
+		if stage == -1 {
+			for _, v := range d.Devices {
+				v.AdDestinations = nil
+			}
+			continue
+		}
 		d.Partial = true
 		for _, v := range d.Devices {
+			v.NameCoverage = nil
 			v.AdWindows = nil
+			v.AdUploads = nil
 			v.Associations = nil
 			v.Hints = nil
 			v.Evidence = nil
@@ -459,10 +697,57 @@ func compactDaily(d *model.Daily) []byte {
 	}
 	return nil
 }
+
+// Each NetFlow datagram has a single receipt time. At rollover a late
+// export may have updated a day just before it falls out of the two slots.
+// Save expiring days after the raw transaction, within one checkpoint budget.
+func (st *Store) flushExpiredDays(ctx context.Context, received time.Time) {
+	before := received.UTC().Truncate(24*time.Hour).Unix() - 86400
+	b := &st.book
+	b.Lock()
+	previous := b.previousDirty && b.previous != nil && b.previous.Day < before
+	today := b.dirty && b.today != nil && b.today.Day < before
+	b.Unlock()
+	if !previous && !today {
+		return
+	}
+	save, stop := context.WithTimeout(ctx, 120*time.Millisecond)
+	defer stop()
+	st.checkpointBook(save)
+	if previous && today {
+		st.checkpointBook(save)
+	}
+}
+
 func (st *Store) checkpointBook(ctx context.Context) {
+	st.checkpointDay(ctx, false)
+}
+
+// Current and late exports can arrive in every batch. Give both days a
+// turn within the same time budget, even when yesterday is always dirty.
+func (st *Store) checkpointReceiver(ctx context.Context) {
+	st.checkpointDay(ctx, true)
+	if ctx.Err() == nil {
+		st.checkpointDay(ctx, false)
+	}
+}
+
+func (st *Store) checkpointDay(ctx context.Context, preferToday bool) {
 	b := &st.book
 	id := st.settings.ReceiverDataset
-	if id == "" || !b.TryLock() {
+	if id == "" {
+		return
+	}
+	if st.settings.MonitorInterface == "" {
+		// A receiver can also checkpoint at rollover. Serialize through
+		// commit so an older timer snapshot cannot replace a newer save.
+		b.save.Lock()
+		defer b.save.Unlock()
+		if ctx.Err() != nil {
+			return
+		}
+		b.Lock()
+	} else if !b.TryLock() {
 		return
 	}
 	if !b.dirty && !b.previousDirty && len(b.pending) == 0 {
@@ -472,12 +757,12 @@ func (st *Store) checkpointBook(ctx context.Context) {
 	var snapshot *model.Daily
 	var stamp int64
 	day := b.today
-	if b.previousDirty && b.previous != nil {
+	if b.previousDirty && b.previous != nil && !(preferToday && b.dirty) {
 		day = b.previous
 	}
 	if day != nil {
 		stamp = day.Day
-		snapshot = copyDaily(day)
+		snapshot = b.providerSnapshot(day, false)
 	}
 	events := b.pending
 	b.pending = map[string]notice{}
@@ -511,7 +796,7 @@ func (st *Store) checkpointBook(ctx context.Context) {
 		return
 	}
 	totals := addresses(snapshot)
-	totals["ads"] = trackerVolume(snapshot)
+	totals["ads"], totals["ads_named"] = trackerVolume(snapshot)
 	data, _ := json.Marshal(totals)
 	tx, e := st.db.BeginTx(ctx, nil)
 	if e != nil {
@@ -551,7 +836,11 @@ func (st *Store) checkpointBook(ctx context.Context) {
 		}
 	}
 	for k, v := range events {
-		if _, e = tx.ExecContext(ctx, `INSERT OR IGNORE INTO signature(dataset,id,at,scope,src,dst,rule,revision,title,severity,action,verdict,hits,first_ns,transport) VALUES(?,?,?,?,?,?,?,1,?,3,'alert','observed',1,?,'')`, id, "packet/behavior/"+k, v.At*1e9, v.Scope, v.IP, v.Peer, v.Rule, v.Title, (v.At-300)*1e9); e != nil {
+		revision := 1
+		if v.Rule == 9900041 {
+			revision = 2
+		}
+		if _, e = tx.ExecContext(ctx, `INSERT OR IGNORE INTO signature(dataset,id,at,scope,src,dst,rule,revision,title,severity,action,verdict,hits,first_ns,transport) VALUES(?,?,?,?,?,?,?,?,?,3,'alert','observed',1,?,'')`, id, "packet/behavior/"+k, v.At*1e9, v.Scope, v.IP, v.Peer, v.Rule, revision, v.Title, (v.At-300)*1e9); e != nil {
 			return
 		}
 	}
@@ -563,6 +852,11 @@ func (st *Store) Pulse(ctx context.Context, id string, now time.Time, history bo
 	if id == "" || id != st.settings.ReceiverDataset {
 		return p, errors.New("live dataset required")
 	}
+	if st.settings.MonitorInterface != "" {
+		rules := st.monitor.rules.Load()
+		enabled := rules != nil && rules.AdFields
+		p.AdFieldCheck = &enabled
+	}
 	today := now.UTC().Truncate(24 * time.Hour).Unix()
 	b := &st.book
 	b.Lock()
@@ -571,9 +865,9 @@ func (st *Store) Pulse(ctx context.Context, id string, now time.Time, history bo
 			continue
 		}
 		if d.Day == today {
-			p.Today = copyDaily(d)
+			p.Today = b.providerSnapshot(d, true)
 		} else if d.Day == today-86400 {
-			p.Yesterday = copyDaily(d)
+			p.Yesterday = b.providerSnapshot(d, true)
 		}
 	}
 	b.Unlock()
@@ -631,19 +925,34 @@ func (st *Store) Pulse(ctx context.Context, id string, now time.Time, history bo
 			continue
 		}
 		for _, d := range day.Devices {
-			if len(d.AdWindows) == 0 {
-				continue
-			}
-			d.AdPeriods = make(map[string]int, len(d.AdWindows))
-			for name, windows := range d.AdWindows {
-				for _, word := range windows {
-					d.AdPeriods[name] += bits.OnesCount64(word)
+			d.Breakdown = nil
+			summarizeAdWindows(d)
+			for i := range d.AdDestinations {
+				v := &d.AdDestinations[i]
+				v.Purpose = ""
+				if !v.Custom {
+					service := policy.AdService{Category: v.Category, Provider: v.Provider}
+					v.Purpose = service.Purpose(v.Domain)
 				}
 			}
-			d.AdWindows = nil
 		}
 	}
 	p.TrackerDays = map[int64]uint64{}
+	p.TrackerNamed = map[int64]uint64{}
+	setDay := func(stamp int64, listed, named uint64) {
+		// Older summaries saved a zero even when no names were visible.
+		// Retain their positive observations, but never assume coverage.
+		if listed > 0 || named > 0 {
+			p.TrackerDays[stamp] = listed
+		} else {
+			delete(p.TrackerDays, stamp)
+		}
+		if named > 0 {
+			p.TrackerNamed[stamp] = named
+		} else {
+			delete(p.TrackerNamed, stamp)
+		}
+	}
 	days, e := st.reader.QueryContext(ctx, "SELECT day,body FROM budget_day WHERE dataset=? AND day>=? AND day<? AND length(body)<16384 LIMIT 7", id, today-6*86400, today)
 	if e != nil {
 		return p, e
@@ -658,18 +967,18 @@ func (st *Store) Pulse(ctx context.Context, id string, now time.Time, history bo
 		}
 		if json.Unmarshal(raw, &counts) == nil {
 			if n, ok := counts["ads"]; ok {
-				p.TrackerDays[stamp] = n
+				setDay(stamp, n, counts["ads_named"])
 			}
 		}
 	}
 	if e = days.Err(); e != nil {
 		return p, e
 	}
-	if p.Today != nil {
-		p.TrackerDays[today] = trackerVolume(p.Today)
-	}
-	if p.Yesterday != nil {
-		p.TrackerDays[today-86400] = trackerVolume(p.Yesterday)
+	for _, day := range []*model.Daily{p.Today, p.Yesterday} {
+		if day != nil {
+			listed, named := trackerVolume(day)
+			setDay(day.Day, listed, named)
+		}
 	}
 	p.Month, e = monthTotals(ctx, st.reader, id, today-86400)
 	if e != nil {
@@ -705,14 +1014,56 @@ func (st *Store) Pulse(ctx context.Context, id string, now time.Time, history bo
 	return p, nil
 }
 
-func trackerVolume(day *model.Daily) uint64 {
-	var n uint64
-	for _, d := range day.Devices {
-		for _, value := range d.Ads {
-			plus(&n, value)
+// On the response copy only, union all categories for the same provider on
+// this device. Two labels in one window do not imply a second contact.
+func summarizeAdWindows(d *model.DailyDevice) {
+	d.AdPeriods, d.AdProviderPeriods = nil, nil
+	if len(d.AdWindows) == 0 {
+		d.AdWindows = nil
+		return
+	}
+	d.AdPeriods = make(map[string]int, len(d.AdWindows))
+	byProvider := map[string][5]uint64{}
+	incomplete := map[string]bool{}
+	for name := range d.Ads {
+		windows := d.AdWindows[name]
+		provider := adProvider(name)
+		if windows == [5]uint64{} {
+			incomplete[provider] = true
+			continue
+		}
+		combined := byProvider[provider]
+		for i, word := range windows {
+			d.AdPeriods[name] += bits.OnesCount64(word)
+			combined[i] |= word
+		}
+		byProvider[provider] = combined
+	}
+	d.AdProviderPeriods = make(map[string]int, len(byProvider))
+	for provider, windows := range byProvider {
+		if !incomplete[provider] {
+			for _, word := range windows {
+				d.AdProviderPeriods[provider] += bits.OnesCount64(word)
+			}
 		}
 	}
-	return n
+	d.AdWindows = nil
+}
+
+func trackerVolume(day *model.Daily) (listed, named uint64) {
+	legacy := false
+	for _, d := range day.Devices {
+		legacy = legacy || legacyPeerMatches(d)
+		plus(&named, siteNamed(d))
+		for _, value := range d.Ads {
+			plus(&listed, value)
+		}
+	}
+	if legacy {
+		// Preserve saved positive observations without claiming a site base.
+		named = 0
+	}
+	return listed, named
 }
 func addresses(day *model.Daily) map[string]uint64 {
 	out := map[string]uint64{}
@@ -747,7 +1098,7 @@ func monthTotals(ctx context.Context, db interface {
 			return nil, e
 		}
 		for k, v := range values {
-			if k == "ads" {
+			if k == "ads" || k == "ads_named" {
 				continue
 			}
 			n := totals[k]

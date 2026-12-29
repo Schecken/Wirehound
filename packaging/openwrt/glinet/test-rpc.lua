@@ -22,6 +22,9 @@ print("PASS GL SDK4 RPC arguments and response")
 for _,url in ipairs({"http://10.0.0.1/","https://8.8.8.8/","https://192.168.1.300/a","https://10.0.0.1/;bad","https://10.0.0.1:99999/"})do
  assert(rpc.options({save=true,volume="",hook=url}).error=="invalid")
 end
+assert(rpc.options({save=true,volume="luks:../sd",hook=""}).error=="invalid")
+assert(rpc.options({save=true,volume="luks:",hook=""}).error=="invalid")
+assert(rpc.options({save=true,volume="luks:disk",hook=""}).result=="ok")
 assert(rpc.options({save=true,volume="../sd",hook=""}).error=="invalid")
 assert(rpc.options({save=true,volume="sda1",hook="https://10.0.0.2/alerts"}).result=="ok")
 

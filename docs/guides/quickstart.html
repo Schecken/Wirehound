@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wirehound quickstart · Wirehound</title><link rel="stylesheet" href="guide.css">
+<header><a href="../index.html"><img src="hound.svg" alt="" width="35"> Wirehound</a>
+<a href="index.html">Guides</a><a href="../index.html#start">Get started</a></header>
+<main><nav><a href="index.html">← All guides</a><div class="toc"><a href="#first-run">First run</a><a href="#captures">Captures</a><a href="#safe-upgrade">Safe upgrade</a><a href="#independent-heavy-monitor--freebsd-amd64">Independent Heavy monitor · FreeBSD amd64</a><a href="#same-host-opnsense-trial--freebsd-amd64">Same-host OPNsense trial · FreeBSD amd64</a><a href="#detection-data">Detection data</a><a href="#offline-publisher-and-setup">Offline publisher and setup</a><a href="#choose-an-alert-source">Choose an alert source</a><a href="#optional-dashboard-password">Optional dashboard password</a></div><details><summary>On this page</summary><a href="#first-run">First run</a><a href="#captures">Captures</a><a href="#safe-upgrade">Safe upgrade</a><a href="#independent-heavy-monitor--freebsd-amd64">Independent Heavy monitor · FreeBSD amd64</a><a href="#same-host-opnsense-trial--freebsd-amd64">Same-host OPNsense trial · FreeBSD amd64</a><a href="#detection-data">Detection data</a><a href="#offline-publisher-and-setup">Offline publisher and setup</a><a href="#choose-an-alert-source">Choose an alert source</a><a href="#optional-dashboard-password">Optional dashboard password</a></details></nav><article><h1 id="wirehound-quickstart">Wirehound quickstart</h1>
+<p>For a source checkout, build with the Go toolchain specified in go.mod. Run <code>go build -trimpath -buildvcs=false -o wirehound ./cmd/wirehound</code>.</p>
+<h2 id="first-run">First run</h2>
+<p>From the source root or unpacked archive, run as an ordinary user in a private directory. Use a fresh data directory.</p>
+<p><strong>FreeBSD Heavy bundle?</strong> It ships with plugins instead of the sample <code>contracts/</code> directory. For the demo, use the standard archive or the matching source checkout. For live monitoring, skip to <a href="#independent-heavy-monitor--freebsd-amd64">Independent Heavy monitor</a>.</p>
+<pre><code class="language-sh">./wirehound version
+./wirehound doctor --data-dir ./data
+./wirehound import --data-dir ./data --dataset demo --local-cidr 192.168.1.0/24 contracts/flow.ndjson
+./wirehound evidence --data-dir ./data --dataset demo contracts/evidence.ndjson
+./wirehound eve --data-dir ./data --dataset demo contracts/eve.ndjson
+./wirehound rules --data-dir ./data --dataset demo --policy contracts/policy.json --apply
+./wirehound serve --data-dir ./data --listen 127.0.0.1:0
+</code></pre>
+<p>Open the printed address and enter the one-time code. Expect 5,500 bytes for Test TV and two findings. Press Ctrl+C to stop. Each launch prints a new code.</p>
+<p><a href="files/docs/showcase/guide/first-run.png" title="Open full-size screenshot"><img alt="Demo Overview showing Test TV, 5.5 KB of Internet traffic, and an empty map" loading="lazy" src="files/docs/showcase/guide/first-run.png"/></a></p>
+<p><em>Check the total before exploring. The sample has no country data, so the map stays blank.</em></p>
+<h2 id="captures">Captures</h2>
+<p>Use only authorised files. Stop the dashboard before importing accounting data. Replace the example prefix with the local network represented in the file.</p>
+<pre><code class="language-sh">./wirehound open --data-dir ./data --dataset packets --local-cidr 192.168.1.0/24 sample.pcap
+./wirehound record --profile medium --data-dir ./data --segment 1m --files 32 sample.pcap
+./wirehound serve --profile medium --data-dir ./data --listen 127.0.0.1:0 --allow-ring-export
+</code></pre>
+<p><code>open</code> imports totals linked to the original file. <code>record</code> saves packet evidence separately and rotates unpinned segments. Use <code>-</code> for PCAP on standard input. Inspect closed segments under <strong>Recordings</strong>. Raw downloads require <code>--allow-ring-export</code>. Optional TShark decoding requires a trusted local installation and a positive decoder job limit.</p>
+<h2 id="safe-upgrade">Safe upgrade</h2>
+<p>Stop Wirehound. Keep the previous executable, original data, configuration, credentials, and external captures. Copy daily report folders (<code>days-*</code>) separately. Backups contain private addresses and paths. Use a trusted snapshot and an unused restore directory. Checksums alone cannot establish who made a backup.</p>
+<p>Use the same profile and configuration as the running service. This example includes the sample policy. Omit <code>--policy contracts/policy.json</code> if unused.</p>
+<pre><code class="language-sh">./wirehound backup --data-dir ./data --policy contracts/policy.json ./snapshot
+./wirehound restore --data-dir ./restored ./snapshot
+./wirehound serve --data-dir ./restored --config ./restored/wirehound.toml --listen 127.0.0.1:0
+</code></pre>
+<p>Compare totals, labels, and delivery history. Delivery stays paused. Stop the restored server and run <code>./wirehound resume-delivery --data-dir ./restored</code> to count pending items. Review routes and retries before adding <code>--apply</code>. Sending requires a separate delivery command.</p>
+<p>To roll back, stop the new process and start the previous executable with its untouched data.</p>
+<h2 id="independent-heavy-monitor--freebsd-amd64">Independent Heavy monitor · FreeBSD amd64</h2>
+<p>Direct monitoring needs no NetFlow exporter. Use a disposable FreeBSD test system, a dedicated non-root <code>wirehound</code> account, and a private, empty data directory owned by that account. Substitute your Ethernet interface and LAN prefix. Start as root to open BPF. Wirehound drops privileges before reading traffic.</p>
+<pre><code class="language-sh">GOMEMLIMIT=192MiB GOMAXPROCS=2 ./wirehound monitor --profile heavy \
+  --interface em0 --local-cidr 192.0.2.0/24 --dataset live --scope lan \
+  --uid "$(id -u wirehound)" --gid "$(id -g wirehound)" \
+  --data-dir /var/db/wirehound --listen 127.0.0.1:8787 --packet-rules
+</code></pre>
+<p>Use the <a href="#same-host-opnsense-trial--freebsd-amd64">SSH tunnel below</a> for remote access. Ctrl+C stops this foreground process. Standalone Heavy defaults to 4 GiB of metadata, the OPNsense package to 2 GiB. Check disk space first. Back up and stop one collector before switching to another.</p>
+<h2 id="same-host-opnsense-trial--freebsd-amd64">Same-host OPNsense trial · FreeBSD amd64</h2>
+<p>For NetFlow without a plugin or boot service, test on a spare appliance. Use a dedicated unprivileged account and private persistent storage. Check memory and sustained writes. Leave recording and delivery off.</p>
+<p>Choose a UDP port unused by Insight. Substitute your LAN prefix, exporter address, and observation domain (<code>--source-id</code>).</p>
+<pre><code class="language-sh">umask 077
+./wirehound receive --profile lite --data-dir ./live-data --dataset live --scope lan \
+  --udp 127.0.0.1:12055 --exporter 127.0.0.1 --source-id 0 \
+  --local-cidr 192.168.1.0/24 --listen 127.0.0.1:8787
+</code></pre>
+<p>In <strong>Reporting → NetFlow</strong>, select version 9 and one LAN observation point covering both directions. Keep any Insight destination and add <code>127.0.0.1:12055</code>. Avoid counting both LAN and WAN copies. Verify the exporter and source ID, wait for a template, then compare a known upload and download.</p>
+<p>On your workstation, replace the SSH account and host.</p>
+<pre><code class="language-sh">ssh -N -L 127.0.0.1:8787:127.0.0.1:8787 USER@FIREWALL
+</code></pre>
+<p>Open http://127.0.0.1:8787/ with the printed code. Use matching ports for origin checks. Keep WAN access closed. To undo the trial, remove the added NetFlow destination, stop Wirehound, and close the tunnel.</p>
+<h2 id="detection-data">Detection data</h2>
+<p>Under <strong>Settings → Updates → Detection data</strong>, import trusted lists or rules.</p>
+<ul>
+<li><strong>Spamhaus DROP IPv4</strong> · Import the original JSON offline or review the one-time HTTPS download. The publisher sees your public IP. No traffic history is sent. Failed replacements leave the previous list intact. Check the latest 100 transfers for matches.</li>
+<li><strong>Packet rules</strong> · Test with <code>./wirehound check-rules --local-cidr 192.0.2.0/24 contracts/packet-test.rules</code>. Append a capture path to count matching signatures. The embedded matcher supports a subset of Suricata syntax. All matching is passive.</li>
+<li><strong>Athar</strong> · Signed fingerprints use readable HTTP responses. NetFlow lacks this evidence. See <code>contracts/passive-example.yaml</code>.</li>
+</ul>
+<h2 id="offline-publisher-and-setup">Offline publisher and setup</h2>
+<ol>
+<li>Run <code>./wirehound keygen NEW_PRIVATE_DIRECTORY</code> on a trusted workstation. Keep the private key there. Copy only <code>updates.json</code> to the monitor data directory with owner-only permissions.</li>
+<li>Sign a sample with <code>./wirehound sign-directory NEW_PRIVATE_DIRECTORY/private contracts/directory-example.json sample.signed.json</code>. Import the signed file under <strong>Detection data</strong>. Keep online updates disabled for offline use.</li>
+<li>For detached package signatures use <code>./wirehound verify TRUSTED_PUBLIC_KEY FILE FILE.sig</code>. Verify the public key independently.</li>
+</ol>
+<h2 id="choose-an-alert-source">Choose an alert source</h2>
+<p>In <strong>Settings → Advanced → Intrusion detection</strong>, choose one source per network. Restart the service after changing its listening port or capture mode. Device and upload watches work independently.</p>
+<h3 id="receive-from-a-local-ids">Receive from a local IDS</h3>
+<p>On any platform running the live collector, add <code>--eve-syslog-port 5514</code> to the existing <code>receive</code> command. The FreeBSD <code>monitor</code> command accepts the same flag. Use a valid dataset and scope. Omit the flag to turn off reception. On OPNsense the equivalent switch is <strong>Services → Wirehound → Receive local Suricata alerts</strong>. Apply to restart Wirehound.</p>
+<p>Configure the existing sender separately. Forward one Suricata EVE alert JSON object per UDP datagram to <strong>127.0.0.1 port 5514</strong>. A syslog prefix up to 512 bytes is accepted. For OPNsense see <a href="https://docs.opnsense.org/manual/ips.html">EVE syslog and logging targets</a>. Verify the listener address and saved count in Settings. Check <strong>Alerts</strong> for <strong>External IDS</strong>. Keep rule editing in the source IDS. No access to its private log is needed.</p>
+<p>Use a trusted local host. UDP can lose events and cannot authenticate local senders. The listener discards malformed and non-alert messages, records over 32 KiB and timestamps older than 24 hours or more than five minutes ahead. At most 128 events are submitted per half second. Counters restart with the process. No raw packets or additional traffic bytes are stored by this input. Remote-only sensors need a separate trusted relay on the collector or an offline EVE import.</p>
+<h3 id="install-an-independent-engine">Install an independent engine</h3>
+<p>On FreeBSD amd64 unpack the <strong>Heavy</strong> archive with its adjacent <code>plugins/</code> directory intact. Follow the interface and service account steps in <a href="#independent-heavy-monitor--freebsd-amd64">Independent Heavy monitor</a>. Replace <code>--packet-rules</code> in that example with <code>--plugin-dir bundled</code>. Omit <code>--apps-only</code> and <code>--apps-ndpi</code> for full capture. On OPNsense select <strong>All plugins</strong> instead. Do not enable a second engine for the same traffic unless you intend to compare detections.</p>
+<ol>
+<li>Open <strong>Settings → Advanced → Intrusion detection → Install in plugin manager</strong>. Select <strong>Install</strong>, confirm, then <strong>Enable</strong>. Use <strong>Choose .whp</strong> for a compatible offline package if needed.</li>
+<li>Open <strong>Manage rules</strong>. Import a trusted local rules file or choose <strong>Edit current rules</strong>. Search by message or SID, save a copy, edit and review. A successful replacement resets stream state. A validation failure keeps the previous rules.</li>
+<li><strong>Update schedule</strong> links to Internet updates. Daily signature updates require a trusted signed publisher. They replace the list, so save local edits first. Leave updates off to stay offline.</li>
+<li>Monitor CPU, memory and capture drops under load. Disable the plugin to stop the engine and keep settings. Return to sampled capture at the service level to reduce capture overhead.</li>
+</ol>
+<p>Linux and macOS can use an existing local Suricata sender with the receiver or import EVE files. The bundled full packet engine targets FreeBSD amd64.</p>
+<h2 id="optional-dashboard-password">Optional dashboard password</h2>
+<p>Pass the password to <code>./wirehound dashboard-verifier</code> on standard input. Keep it out of command arguments and shell history. Save the verifier in a regular service-owned file with mode 600.</p>
+<p>Set <code>WIREHOUND_HTTPS_LAN</code> to the local address and prefix, <code>WIREHOUND_LAN_MODE=password</code>, and <code>WIREHOUND_VERIFIER_FILE</code> to that absolute file path when starting the service. The listener uses HTTPS and a local certificate. Trust that certificate on your devices before using it. Leave the mode unset to retain your existing access configuration. Losing the verifier requires setting a new password locally.</p>
+<p>On OPNsense, open Services → Wirehound, choose <strong>HTTPS · dashboard password</strong>, enter at least 12 characters and apply. Leave the password blank on later saves to keep it. This password is separate from the OPNsense login. The option starts off and does not change existing LAN permissions until selected.</p><footer><a href="index.html">All guides</a><a href="#">Back to top ↑</a></footer></article></main></html>

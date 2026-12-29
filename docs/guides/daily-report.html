@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daily report · Wirehound</title><link rel="stylesheet" href="guide.css">
+<header><a href="../index.html"><img src="hound.svg" alt="" width="35"> Wirehound</a>
+<a href="index.html">Guides</a><a href="../index.html#start">Get started</a></header>
+<main><nav><a href="index.html">← All guides</a><div class="toc"><a href="#compare-traffic">Compare traffic</a><a href="#netflow-receivers">NetFlow receivers</a><a href="#what-creates-an-alert">What creates an alert?</a><a href="#monitor-settings">Monitor settings</a><a href="#resource-limits">Resource limits</a></div><details><summary>On this page</summary><a href="#compare-traffic">Compare traffic</a><a href="#netflow-receivers">NetFlow receivers</a><a href="#what-creates-an-alert">What creates an alert?</a><a href="#monitor-settings">Monitor settings</a><a href="#resource-limits">Resource limits</a></details></nav><article><h1 id="daily-report">Daily report</h1>
+<p>Open <strong>Daily report</strong> in the dashboard header. Choose <strong>Today</strong> or <strong>Yesterday</strong> and a device. Times use UTC. <strong>Refresh</strong> takes a new snapshot. Live dashboard updates leave the report unchanged.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Tab</th>
+<th>What to look for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Devices</strong></td>
+<td>Who used the most internet traffic in both directions? Select an hour or use the arrow keys. Empty hours can mean no traffic or missed readings.</td>
+</tr>
+<tr>
+<td><strong>Apps</strong></td>
+<td>Which services account for the traffic? Expand a service to check example domains. Several names can share an address.</td>
+</tr>
+<tr>
+<td><strong>Privacy</strong></td>
+<td>Which advertising or analytics providers did each device contact? Check name coverage before comparing totals.</td>
+</tr>
+<tr>
+<td><strong>Changes</strong></td>
+<td>How do daily and hourly totals compare? Select a day to see its breakdown and the previous day’s upload and download totals.</td>
+</tr>
+<tr>
+<td><strong>VPN</strong></td>
+<td>Which peers exchanged WireGuard traffic? A gap over two minutes starts another period. Activity alone cannot confirm a login or identify a person.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="compare-traffic">Compare traffic</h2>
+<p>In <strong>Changes</strong>, select one of the last seven days. Teal shows Video, indigo shows Social, and ice shows Other, including unclassified traffic. Categories are estimates. A YouTube connection can count as Video even if you only browsed.</p>
+<p><a href="files/docs/showcase/guide/lagoon.png" title="Open full-size screenshot"><img alt="Lagoon chart with a selected Tuesday bar, hourly traffic, and separate download and upload rows" loading="lazy" src="files/docs/showcase/guide/lagoon.png"/></a></p>
+<p><em>By noon, downloads reached 157.5 MB compared with 127.5 MB yesterday. Uploads rose from 42.5 MB to 52.5 MB.</em></p>
+<ul>
+<li><strong>Today</strong> includes the current hour in the headline. The table compares only completed hours on both days. Earlier dates compare whole UTC days.</li>
+<li><strong>Grey</strong> shows totals. Older days may lack hourly categories. A dash means no comparable reading. The dashed average needs six complete earlier reports.</li>
+<li><strong>Device comparisons</strong> require matching network, address, and hardware evidence. The separate change cards need a prior day spanning 20 hours with that device active in at least 12 hours.</li>
+</ul>
+<p>Older network reports can recover upload and download splits from saved minute records only when all hourly totals and both daily directions agree. This cannot recover individual device splits.</p>
+<h3 id="check-how-many-bytes-have-names">Check how many bytes have names</h3>
+<p><strong>Privacy → Visibility by device</strong> ranks gaps by volume. Choose a device and open <strong>Name sources &amp; gaps</strong> for direct observations, DNS associations, and unnamed traffic by transport.</p>
+<p><strong>Outside WireGuard</strong> excludes identified tunnel traffic, including one-way observations. <strong>VPN</strong> lists only two-way activity. A gateway may forward traffic under its own address. <a href="ad-privacy.html#who-is-using-the-vpn">Check what VPN activity means</a> before attributing it to someone.</p>
+<p>The TCP 443, UDP 443, and upload percentages each use their own totals. They overlap. Older reports may include the VPN peer, and upgrade days may have partial coverage. <a href="ad-privacy.html#why-can-the-percentage-be-low">See a worked example</a>.</p>
+<h3 id="explore-bytes-without-a-hostname">Explore bytes without a hostname</h3>
+<p><strong>Privacy → Probable providers</strong> estimates where some unnamed web traffic went. Expand a provider for devices and directions. <a href="ad-privacy.html#what-does-a-probable-provider-mean">Check confidence</a> before acting. Conflicting evidence can remove a match on refresh.</p>
+<p>Only a direct monitor collects these estimates. The Inspector samples complete five-minute windows in the selected period. Narrow filters, shared addresses, and missing records can leave gaps.</p>
+<h3 id="follow-an-ad-or-analytics-contact">Follow an ad or analytics contact</h3>
+<p><a href="ad-privacy.html">See the privacy guide</a> for examples. In <strong>Apps</strong>, select <strong>View ad and analytics providers</strong> to keep the same device and day. Expand a provider to see hosts, times, and traffic in each direction. <strong>Recurring</strong> means at least six distinct five-minute windows on one device that day.</p>
+<p><a href="ad-privacy.html#what-did-the-device-send">Fields seen</a> shows eligible readable request types when available to you. Encrypted contents remain unknown.</p>
+<h3 id="provider-history-and-saved-days">Provider history and saved days</h3>
+<ul>
+<li><strong>Privacy → Device activity</strong> compares <a href="ad-privacy.html#compare-one-device-over-time">7 or 30 days</a>, including the selected day. Changed identity, missing names, or incomplete records can leave gaps.</li>
+<li><strong>Settings → Storage &amp; history → Browse saved days</strong> opens longer summaries. These can include six leading providers per device, times, and directional totals. They omit fields and individual connections. An omitted provider may still have received traffic.</li>
+<li>Country counts sample the latest 1,024 retained alert records with a final observation that UTC day, including reviewed matches. Keep them separate from traffic totals.</li>
+</ul>
+<h2 id="netflow-receivers">NetFlow receivers</h2>
+<p>The receiver saves live summaries by flow end time for the arrival day and the previous UTC day. Late records can update yesterday. Other dates stay in normal accounting.</p>
+<p>Addresses alone cannot establish hardware, apps, or tracking. Labels and later imports do not rewrite daily observations. Monitor-only endpoint watches, repeated ad alerts, and traffic budgets stay inactive.</p>
+<h2 id="what-creates-an-alert">What creates an alert?</h2>
+<p><strong>Possible SSH connection</strong> means a device sent at least 4,096 bytes to one public address on TCP port 22 after a comparable day without traffic on that port. Counting starts at midnight UTC or the latest restart, whichever came later. The alert shows only the preceding five minutes. Check scheduled backups and remote access before acting.</p>
+<p>Choose <strong>Pin to Investigate</strong>. <strong>Exact</strong> means the observation was retained. <strong>Possible</strong> means the time and endpoints fit. <strong>Unavailable</strong> means no retained match. Check the device at that time, since addresses can change hands. <strong>Open flows</strong> keeps the time and address filters. <strong>Export page</strong> saves metadata that can include private names and addresses.</p>
+<p>A new country or regular small messages alone do not trigger this rule. Explicit country watches still apply. <strong>Alerts → View → Category</strong> uses at least three comparable days for earlier sightings at that address.</p>
+<h2 id="monitor-settings">Monitor settings</h2>
+<ul>
+<li><strong>Traffic budgets</strong> count both directions in decimal MB, including retained traffic earlier in the day or month. Crossing the limit alerts once per period. Traffic keeps flowing. Recreate budgets after changing group membership or address assignments.</li>
+<li><strong>Monitor health</strong> shows capture, CPU, memory, and database activity. Storage forecasts need two browser readings at least an hour apart and exclude temporary files.</li>
+<li><strong>Transfer settings</strong> replaces one section. Export the destination section first. Match dataset and network scope for names, groups, and budgets. Repeated ad preferences transfer. Readable request consent stays local. Keep a separate full backup.</li>
+<li><strong>Local notifications</strong> on supported routers send counts, severity, and a receipt ID to a private HTTPS webhook or self-hosted ntfy topic. Configure the destination on the router before enabling delivery. Delivery stops at restart. <a href="11-operator.html#send-alerts-to-ntfy-telegram-or-discord">See alert setup</a>.</li>
+</ul>
+<h2 id="resource-limits">Resource limits</h2>
+<p>Device reports retain today and up to seven earlier days, subject to history settings. Each UTC day fits in 128 KiB compressed. Smaller address totals can cover 31 earlier days. Longer saved summaries contain less detail.</p>
+<p>A batch includes up to 4,096 live internet observations. Limits include 64 devices and, per device, 32 entries per main category, 24 address associations, 12 VPN endpoints, 16 provider destinations, and 16 estimates. Detail can disappear before totals.</p>
+<p>See the <a href="11-operator.html">operator guide</a> before increasing retention. Checkpoints normally run every minute and can take up to three minutes on busy monitors. Unexpected shutdowns can lose the last interval. RAM-only history disappears on reboot.</p><footer><a href="index.html">All guides</a><a href="#">Back to top ↑</a></footer></article></main></html>

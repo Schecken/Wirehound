@@ -1,0 +1,51 @@
+# Wirehound streams Ethernet PCAP through a private pipe. EVE is alert-only.
+stats:
+  enabled: no
+outputs:
+  - eve-log:
+      enabled: yes
+      filetype: regular
+      filename: /dev/stdout
+      buffer-size: 0
+      types:
+        - alert:
+            payload: no
+            packet: no
+            metadata: no
+logging:
+  default-log-level: info
+  outputs:
+    - console:
+        enabled: yes
+unix-command:
+  enabled: no
+security:
+  lua:
+    allow-rules: false
+datasets:
+  rules:
+    allow-absolute-filenames: false
+    allow-write: false
+coredump:
+  max-dump: 0
+flow:
+  memcap: 16mb
+  hash-size: 8192
+  prealloc: 1024
+stream:
+  memcap: 16mb
+  prealloc-sessions: 512
+  reassembly:
+    memcap: 32mb
+    depth: 1mb
+defrag:
+  memcap: 8mb
+  hash-size: 4096
+  trackers: 1024
+  max-frags: 4096
+detect:
+  profile: low
+  sgh-mpm-caching: no
+  prefilter:
+    default: mpm
+mpm-algo: ac

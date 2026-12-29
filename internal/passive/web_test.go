@@ -74,6 +74,85 @@ func TestWholeDomainService(t *testing.T) {
 	}
 }
 
+func TestDirectNameOnClippedHeaders(t *testing.T) {
+	at := time.Unix(1000, 0)
+	ip, peer := netip.MustParseAddr("192.0.2.2"), netip.MustParseAddr("198.51.100.4")
+	frame := []byte{2, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 2}
+	reply := []byte{2, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 1}
+	o := Observer{Directory: applicationDirectory{NewSessions()}}
+	header := make([]byte, 20)
+	header[12], header[13] = 0x50, 0x10
+	const host = "video.example.test"
+	o.Observe(frame, append(header, fixtureHello(host)...), ip, peer, false, 5, 6, 12345, 443, at)
+	check := func(sec int, want string) {
+		t.Helper()
+		got := o.ObserveHeader(reply, header, ip, peer, true, 5, 6, 443, 12345, at.Add(time.Duration(sec)*time.Second))
+		if got.Domain != want || got.AdFields != 0 {
+			t.Fatal(sec, got)
+		}
+	}
+	check(-1, "")
+	check(5, host)
+	check(4, "")
+	if got := o.ObserveHeader(reply, header[:19], ip, peer, true, 5, 6, 443, 12345, at.Add(6*time.Second)); got.Domain != "" {
+		t.Fatal("missing TCP header refreshed the direct name", got)
+	}
+	header[13] = 2
+	o.ObserveHeader(frame, header, ip, peer, false, 5, 6, 12345, 443, at.Add(6*time.Second))
+	header[13] = 16
+	check(7, "")
+}
+
+func TestClippedQUICContinuity(t *testing.T) {
+	at := time.Unix(1000, 0)
+	a := NewSessions()
+	o := Observer{Directory: applicationDirectory{a}}
+	k := key{client: netip.MustParseAddr("192.0.2.2"), peer: netip.MustParseAddr("198.51.100.4"), vlan: 5}
+	id := webKey{k, 12345, 443}
+	const host = "video.example.test"
+	a.flows[id] = quicFlow{entry: entry{host, at.Add(2 * time.Minute)}}
+	header := make([]byte, 9)
+	binary.BigEndian.PutUint16(header[4:], 1208)
+	check := func(sec int, marker byte, want string) {
+		t.Helper()
+		header[8] = marker
+		got := o.ObserveHeader(nil, header, k.client, k.peer, true, k.vlan, 17, 443, id.local, at.Add(time.Duration(sec)*time.Second))
+		if got.Domain != want || got.AdFields != 0 {
+			t.Fatal(sec, got)
+		}
+	}
+	check(-1, 0x40, "")
+	check(1, 0x40, host)
+	check(2, 0, "")
+	check(3, 0x40, host)
+	header[8] = 0xc0
+	o.ObserveHeader(nil, header, k.client, k.peer, false, k.vlan, 17, id.local, 443, at.Add(4*time.Second))
+	check(5, 0x40, "")
+}
+
+func TestDelayedNameCannotOverwriteConnection(t *testing.T) {
+	at := time.Unix(100, 0)
+	ip, peer := netip.MustParseAddr("192.0.2.2"), netip.MustParseAddr("198.51.100.4")
+	for _, port := range []int{80, 443} {
+		o := Observer{Directory: applicationDirectory{NewSessions()}}
+		write := func(name string, sec int) Labels {
+			body := fixtureHello(name)
+			if port == 80 {
+				body = []byte("GET / HTTP/1.1\r\nHost: " + name + "\r\n\r\n")
+			}
+			tcp := make([]byte, 20)
+			tcp[12], tcp[13] = 0x50, 16
+			return o.Observe(nil, append(tcp, body...), ip, peer, false, 5, 6, 50000, port, at.Add(time.Duration(sec)*time.Second))
+		}
+		write("new.example.test", 10)
+		delayed := write("old.example.test", 9)
+		reply := o.Observe(nil, nil, ip, peer, true, 5, 6, port, 50000, at.Add(11*time.Second))
+		if delayed.Domain != "" || reply.Domain != "new.example.test" {
+			t.Fatal(port, delayed, reply)
+		}
+	}
+}
+
 func TestNoGuessFromPartialOrConflictingHost(t *testing.T) {
 	for _, b := range []string{"GET / HTTP/1.1\r\nHost: video.example", "GET / HTTP/1.1\r\nHost: a.example\r\nHost: b.example\r\n\r\n", "GET / HTTP/1.1\r\nHost: video.example:invalid\r\n\r\n", "GET junk\r\nHost: video.example\r\n\r\n"} {
 		if got := webName(8000, []byte(b)); got != "" {

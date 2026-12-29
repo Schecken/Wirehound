@@ -22,6 +22,7 @@ function wh_valid(array $s, array $lans): bool
 {
     return is_string($s['port'] ?? null) && preg_match('/^[1-9][0-9]{3,4}$/D', $s['port']) &&
         (int)$s['port'] >= 1024 && (int)$s['port'] <= 65535 &&
+        in_array($s['storage'] ?? 'local', ['local', 'geli'], true) &&
         in_array($s['eve'] ?? '0',['0','1'],true) &&
         in_array($s['enabled'] ?? null, ['0', '1'], true) &&
         in_array($s['inspect'] ?? null, ['0', '1', '2', '3'], true) &&
@@ -86,7 +87,8 @@ function wh_apply(array $s, array $lans, string $dir, callable $service): string
         wh_replace("$dir/wirehound.verifier", isset($s['verifier']) ? $s['verifier'] . "\n" : null);
         wh_replace("$dir/wirehound.web", ($s['web'] ?? 'https') . "\n");
         wh_replace("$dir/wirehound.eve", ($s['eve'] ?? '0') === '1' ? "1\n" : null);
-        wh_replace($options, $s['port'] . ' ' . $s['inspect'] . "\n");
+        $storage = ($s['storage'] ?? 'local') === 'geli' ? ' geli' : '';
+        wh_replace($options, $s['port'] . ' ' . $s['inspect'] . $storage . "\n");
         if ($enabled) {
             wh_replace($lan, $line);
             if (!$service('start') || !$service('status')) {

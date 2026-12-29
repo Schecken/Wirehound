@@ -36,6 +36,24 @@ type contactBatch struct {
 func (st *Store) SetEndpoints(p policy.EndpointRules) {
 	st.monitor.rules.Store(&p)
 }
+
+// CheckAdFields gates inspection before parsing. Only the built-in list
+// can opt a host in. A user-defined label or a watch cannot expand scope.
+func (st *Store) CheckAdFields(host string) bool {
+	rules := st.monitor.rules.Load()
+	if rules == nil || !rules.AdFields || st.settings.MonitorInterface == "" {
+		return false
+	}
+	builtin, ok := policy.AdEndpoint(host)
+	if !ok {
+		return false
+	}
+	if local := st.monitor.ads.Load(); local != nil {
+		current, found := local.Lookup(host)
+		return found && current == builtin
+	}
+	return true
+}
 func (w *flowWriter) watchEndpoint(f model.Flow, peer, dir, proto, domain string, port *uint16) {
 	b := &w.endpoint
 	if b.rules == nil {
@@ -60,7 +78,11 @@ func (w *flowWriter) watchEndpoint(f model.Flow, peer, dir, proto, domain string
 			b.alerts[id] = hit
 		}
 	}
-	if dir != "upload" || domain == "" || b.rules.AdMinutes == 0 {
+	// A watched endpoint is still actionable, but a VPN server's name
+	// does not imply a visit to the provider behind it.
+	if dir != "upload" || domain == "" || b.rules.AdMinutes == 0 ||
+		proto == "UDP" && (w.watchLabels != nil && w.watchLabels.Service == "WireGuard" ||
+			w.labels != nil && w.labels.Service == "WireGuard") {
 		return
 	}
 	svc, ok := b.ads.Lookup(domain)

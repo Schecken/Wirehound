@@ -7,7 +7,10 @@ function check_wh($ok, $reason) {
     }
 }
 umask(0077);
-$dir = sys_get_temp_dir() . '/wh-' . bin2hex(random_bytes(10));
+// FreeBSD may expose the temporary directory through a symlink.
+$temp = realpath(sys_get_temp_dir());
+check_wh($temp !== false, 'temporary directory');
+$dir = $temp . '/wh-' . bin2hex(random_bytes(10));
 mkdir($dir);
 try {
     $if = ['enable' => '', 'if' => 'em1', 'ipaddr' => '192.0.2.129', 'subnet' => '25'];
@@ -33,7 +36,7 @@ try {
     foreach (['22', '0', '1023', '65536', ' 8787', '9999x', '01024', "8787\n", ['42']] as $value) {
         check_wh(wh_apply(['port' => $value] + $s, $lans, $dir, $service) === 'INVALID', 'port');
     }
-    foreach ([['web'=>'insecure'], ['enabled' => 'yes'], ['inspect' => ['1']], ['interface' => 'wan'], ['interface' => '../lan']] as $bad) {
+    foreach ([['storage'=>'other'], ['storage'=>['geli']], ['web'=>'insecure'], ['enabled' => 'yes'], ['inspect' => ['1']], ['interface' => 'wan'], ['interface' => '../lan']] as $bad) {
         check_wh(wh_apply($bad + $s, $lans, $dir, $service) === 'INVALID', 'bad input');
     }
     check_wh(!$changes, 'invalid input touched service');
@@ -42,6 +45,10 @@ try {
     check_wh(wh_apply($s,$lans,$dir,$service) === "APPLIED" && !is_file("$dir/wirehound.eve"), "receiver off");
     check_wh(file_get_contents("$dir/wirehound.lan") === "em1 192.0.2.128/25\n", 'lan file');
     check_wh(is_file("$dir/wirehound.enabled"), 'boot');
+    check_wh(wh_apply(['storage'=>'geli'] + $s, $lans, $dir, $service) === 'APPLIED' &&
+        trim(file_get_contents("$dir/wirehound.options")) === '8787 1 geli', 'encrypted volume');
+    check_wh(wh_apply(['port'=>'9999'] + $s, $lans, $dir, $service) === 'REVERTED' &&
+        trim(file_get_contents("$dir/wirehound.options")) === '8787 1 geli', 'retained encryption after failed switch');
     $s['inspect'] = '2';
     check_wh(wh_apply($s, $lans, $dir, $service) === 'APPLIED' && trim(file_get_contents("$dir/wirehound.options")) === '8787 2', 'apps only');
     $s['inspect'] = '3';

@@ -1,20 +1,23 @@
 """Exercise the local board with a synthetic monitor, never a physical NIC."""
 import json
+import os
 from datetime import datetime, timedelta
 from pathlib import Path
 import signal
 import subprocess
 from jsonschema import Draft202012Validator
 from playwright.sync_api import sync_playwright, expect
+from settings_nav import close_settings, settings_panel
 
 root = Path(__file__).resolve().parents[1]
+shots = Path(os.getenv("WIREHOUND_SHOTS", root/"logs"))
 schema = json.loads((root/"contracts/openapi.json").read_text())["components"]["schemas"]["LocalSnapshot"]
-proc = subprocess.Popen([root/"bin/signaturedemo"], cwd=root, stdout=subprocess.PIPE, text=True)
+proc = subprocess.Popen([os.getenv("WIREHOUND_DEMO", root/"bin/signaturedemo")], cwd=root, stdout=subprocess.PIPE, text=True)
 try:
     url = proc.stdout.readline().split()[-1]
     code = proc.stdout.readline().split()[-1]
     with sync_playwright() as driver:
-        browser = driver.chromium.launch()
+        browser = driver.chromium.launch(executable_path=os.getenv("CHROMIUM"))
         page = browser.new_page(viewport={"width":1280, "height":1000})
         page.set_default_timeout(15000)
         errors = []
@@ -32,7 +35,7 @@ try:
                         until=(datetime.fromisoformat(snapshot['AsOf'].replace("Z","+00:00"))+timedelta(seconds=45)).isoformat()
                         server=next(h for h in snapshot["Hosts"] if not h.get("Alias"))
                         server["Alias"]="Test VPN server"
-                        snapshot["WireGuard"]=[dict(Scope=server["Scope"],Local=server["Address"],Address="203.0.113.8",Port=n,LastSeen=snapshot["AsOf"],Until=until) for n in (31001,31002)]
+                        snapshot["WireGuard"]=[dict(Scope=server["Scope"],Local=server["Address"],Address="203.0.113.8",Port=n,LastSeen=snapshot["AsOf"],Until=until,Role="server" if n==31001 else "client") for n in (31001,31002)]
                         route.fulfill(response=original,json=snapshot)
                         return
                 route.continue_()
@@ -55,7 +58,7 @@ try:
         expect(page.locator(".lan-root svg path[fill='#277aca']")).to_be_visible()
         expect(page.locator(".app-coverage summary").first).to_contain_text("Internet bytes identified")
         expect(page.locator(".explore-tile .lan-mark path").first).to_be_visible()
-        search=page.get_by_placeholder("Search apps, sites or IPs")
+        search=page.get_by_placeholder("Search apps, sites, or IPs")
         expect(search).to_be_visible()
         expect(page.locator(".explore-apps")).to_contain_text("YouTube",timeout=15000)
         search.fill("youtube")
@@ -202,7 +205,7 @@ try:
         expect(page.locator(".machine-group").last).to_have_css("grid-row-start","1")
         assert cells()==[["1","1"],["3","1"]]
         page.locator("#lan-grid").evaluate("e=>e.scrollIntoView({block:'center'})")
-        page.screenshot(path=root/"logs/aligned.png")
+        page.screenshot(path=shots/"aligned.png")
         assert page.locator("#lan-wires").evaluate("""svg=>{
           const origin=svg.getBoundingClientRect()
           const cards=[...document.querySelectorAll('#lan-hosts .lan-node,.machine-head')].map(n=>n.getBoundingClientRect())
@@ -347,7 +350,7 @@ try:
             const code=c.querySelector('.pair-location');
             return /^([A-Z]{2}|—)$/.test(code.textContent)&&code.scrollHeight<=code.clientHeight+1&&c.scrollWidth<=c.clientWidth+1&&(!c.querySelector('svg')||!c.querySelector('svg').getClientRects().length)
         })""")
-        page.screenshot(path=root/"logs/flows-phone.png")
+        page.screenshot(path=shots/"flows-phone.png")
         page.set_viewport_size({"width":1280,"height":900})
         with page.expect_response(lambda r:"domain=" in r.url and "/api/v1/local?" in r.url) as dns:
             page.locator("#flow-dns").fill("*.com")
@@ -376,7 +379,7 @@ try:
             page.locator(f"#ranges [data-span={span}]").click()
             expect(page.locator("#trend-chart button")).to_have_count(count)
         page.locator("#ranges [data-span=minute]").click()
-        page.screenshot(path=root/"logs/overview-tree.png")
+        page.screenshot(path=shots/"overview-tree.png")
         with page.expect_response(lambda r: "layout=devices" in r.url) as pending:
             page.locator("#lan-layouts [data-layout=devices]").click()
         result = pending.value.json()
@@ -385,7 +388,7 @@ try:
         expect(tiles.first).to_be_visible()
         expect(page.locator("#lan-motion svg")).to_be_visible()
         expect(page.locator("#lan-alternative")).to_contain_text("YouTube")
-        page.locator("#local").screenshot(path=root/"logs/devices.png")
+        page.locator("#local").screenshot(path=shots/"devices.png")
         camera = page.locator(".lan-tile").filter(has=page.locator("[data-icon=camera]"))
         camera.locator(".lan-device").click(button="right")
         page.locator("#lan-name").fill("Kitchen display")
@@ -396,7 +399,7 @@ try:
         expect(camera).to_contain_text("Kitchen display")
         camera.locator(".lan-edit").click()
         expect(page.locator("#lan-choices button")).to_have_count(42)
-        page.locator("#lan-picker").screenshot(path=root/"logs/picker.png")
+        page.locator("#lan-picker").screenshot(path=shots/"picker.png")
         page.locator("#lan-choices [data-icon=fridge]").click()
         page.locator("#lan-alias button").first.click()
         expect(page.locator(".lan-device[data-icon=fridge]")).to_be_visible()
@@ -435,7 +438,7 @@ try:
         expect(page.locator("#lan-alternative .profile-lane svg").first).to_be_visible()
         expect(page.locator("#lan-alternative .traffic-profile")).to_contain_text("Streaming")
         expect(page.locator("#lan-alternative .traffic-profile")).to_contain_text("Storage")
-        page.locator("#local").screenshot(path=root/"logs/services.png")
+        page.locator("#local").screenshot(path=shots/"services.png")
         page.locator(".lan-service").filter(has_text="YouTube").click()
         expect(page.locator("#lan-filter")).to_contain_text("YouTube")
         expect(page.locator(".lan-service")).to_have_count(1)
@@ -462,7 +465,7 @@ try:
         expect(page.locator(".lan-packet.lan-in").first).to_be_attached()
         expect(page.locator(".lan-packet.lan-out").first).to_be_attached()
         expect(page.locator(".lan-node[data-icon=tunnel]").first).to_be_visible()
-        page.locator("#local").screenshot(path=root/"logs/local-desktop.png")
+        page.locator("#local").screenshot(path=shots/"local-desktop.png")
         expect(page.locator(".lan-leaves .lan-node")).to_have_count(6)
         expect(page.locator(".lan-branch > .lan-node")).to_have_count(4)
         geometry = "nodes=>nodes.map(n=>[n.dataset.key,n.offsetTop,n.offsetLeft,n.offsetWidth,n.offsetHeight])"
@@ -481,7 +484,7 @@ try:
         phone.dispatch_event("pointerdown",{"pointerType":"touch","isPrimary":True,"pointerId":38,"button":0,"clientX":24,"clientY":42})
         expect(page.locator("#lan-picker")).to_be_visible()
         page.locator("#lan-close").click()
-        page.screenshot(path=root/"logs/highlight-tree.png")
+        page.screenshot(path=shots/"highlight-tree.png")
         page.locator(".lan-leaves .linked[data-icon=tunnel]").click()
         expect(page.locator("#lan-detail")).to_contain_text("possible WireGuard")
         expect(page.locator("#lan-detail")).to_contain_text("Two-way now")
@@ -514,8 +517,8 @@ try:
         expect(page.locator("#pace")).to_have_text("◷ 30s")
         with page.expect_response(lambda r: "/api/v1/local?" in r.url):
             page.locator("#refresh-now").click()
-        page.screenshot(path=root/"logs/overview-phone.png")
-        page.locator("#local").screenshot(path=root/"logs/local-mobile.png")
+        page.screenshot(path=shots/"overview-phone.png")
+        page.locator("#local").screenshot(path=shots/"local-mobile.png")
         expect(page.locator("#local").get_by_text("Global map",exact=True)).to_have_count(0)
         expect(page.locator("#local")).to_be_visible()
         expect(page.locator(".atlas")).to_be_visible()
@@ -581,29 +584,34 @@ try:
         expect(page.locator("#filters-panel")).to_be_hidden()
         expect(page.locator("#rule-publisher")).to_contain_text("Configure a trusted")
         page.locator('#alerts a[href="#alert-options"]').click()
+        expect(page.locator("#alert-options")).to_be_visible()
         page.locator('#alert-options a[href="#plugin-rules"]').click()
+        expect(page.locator("#plugin-rules")).to_be_visible()
         page.locator('#read-rules').click()
         expect(page.locator('#rule-text')).to_be_visible()
         assert 'alert ' in page.locator('#rule-text').input_value()
         page.locator('#review-rules').click()
         page.locator('#packet-confirm button[value=cancel]').click()
-        page.locator('.main-nav a[href="#settings"]').click()
+        settings_panel(page, "plugins", "#plugin-guide")
         expect(page.locator("#filters-panel")).to_be_hidden()
         expect(page.locator("#plugin-guide")).to_contain_text("Athar")
+        settings_panel(page, "updates", "#detection-data")
         tiles=page.locator(".detection-tiles > article")
         assert tiles.count()>=3
         assert tiles.evaluate_all("nodes=>nodes.every(n=>n.getBoundingClientRect().left===nodes[0].getBoundingClientRect().left)")
         page.set_viewport_size({"width":1440,"height":900})
         assert tiles.evaluate_all("nodes=>nodes[0].getBoundingClientRect().right<nodes[1].getBoundingClientRect().left")
         page.set_viewport_size({"width":375,"height":900})
-        for section in ("#activity-learning","#detection-data"):
-            expect(page.locator(section)).to_be_visible()
+        expect(page.locator("#detection-data")).to_be_visible()
+        settings_panel(page, "monitoring", "#activity-learning")
         page.locator("#lan-vpn-pools").fill("10.8.0.0/24")
         page.locator("#lan-vpn-save").click()
         expect(page.locator("#lan-vpn-status")).to_have_text("Saved")
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         page.reload()
+        settings_panel(page, "monitoring", "#lan-vpn-pools")
         expect(page.locator("#lan-vpn-pools")).to_have_value("10.8.0.0/24")
+        close_settings(page)
         tunnel_fixture=True
         page.locator("#local-nav").click()
         expect(page.locator(".vpn-client").last).to_contain_text("10.8.0.7")
@@ -612,7 +620,10 @@ try:
         expect(page.locator("#lan-tunnels summary")).to_contain_text("2 connections")
         page.locator("#lan-tunnels summary").click()
         expect(page.locator("#lan-tunnels button")).to_have_count(2)
-        expect(page.locator(".vpn-client").first).to_contain_text("Remote host")
+        expect(page.locator(".vpn-client").first).to_contain_text("Likely client")
+        expect(page.locator(".vpn-client").nth(1)).to_contain_text("Likely server")
+        expect(page.locator("#lan-tunnels button").first).to_contain_text("Likely VPN server")
+        expect(page.locator("#lan-tunnels button").last).to_contain_text("Likely VPN client")
         expect(page.locator(".vpn-endpoint")).to_have_count(2)
         expect(page.locator(".vpn-endpoint").filter(has_text="Test VPN server")).to_have_count(1)
         for width in (320,375,1440):
@@ -637,10 +648,12 @@ try:
         page.set_viewport_size({"width":375,"height":900})
         page.locator("#lan-tunnels button").last.click()
         expect(page.locator("#lan-detail")).to_contain_text("WireGuard active")
+        expect(page.locator("#lan-detail")).to_contain_text("Likely VPN client")
         tunnel_fixture=False
-        page.locator('.main-nav a[href="#settings"]').click()
+        settings_panel(page, "general", "#display-zone")
         with page.expect_navigation():
             page.select_option("#display-zone","Australia/Sydney")
+        settings_panel(page, "general", "#display-zone")
         expect(page.locator("#display-zone")).to_have_value("Australia/Sydney")
         assert page.evaluate("whTime.wall('2026-01-01T00:00:00Z')")== "2026-01-01T11:00:00"
         assert page.evaluate("whTime.instant('2026-07-01T10:00')")== "2026-07-01T00:00:00.000Z"

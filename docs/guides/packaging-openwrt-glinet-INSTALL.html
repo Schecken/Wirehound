@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Private installation and offline updates · Wirehound</title><link rel="stylesheet" href="guide.css">
+<header><a href="../index.html"><img src="hound.svg" alt="" width="35"> Wirehound</a>
+<a href="index.html">Guides</a><a href="../index.html#start">Get started</a></header>
+<main><nav><a href="index.html">← All guides</a><div class="toc"><a href="#first-installation">First installation</a><a href="#subsequent-releases">Subsequent releases</a><a href="#maintaining-the-private-feed">Maintaining the private feed</a><a href="#repeat-the-lab-tests">Repeat the lab tests</a></div><details><summary>On this page</summary><a href="#first-installation">First installation</a><a href="#subsequent-releases">Subsequent releases</a><a href="#maintaining-the-private-feed">Maintaining the private feed</a><a href="#repeat-the-lab-tests">Repeat the lab tests</a></details></nav><article><h1 id="private-installation-and-offline-updates">Private installation and offline updates</h1>
+<p><a href="files/packaging/openwrt/glinet/panel-1040.png" title="Open full-size screenshot"><img alt="Wirehound in the GL.iNet test panel" loading="lazy" src="files/packaging/openwrt/glinet/panel-1040.png"/></a></p>
+<p>Use a signed <code>wirehound-gl</code> IPK first. Wizard packages have no update key. Signed files authenticate the publisher and contents but remain readable.</p>
+<h2 id="first-installation">First installation</h2>
+<ol>
+<li>Check firmware and <code>opkg print-architecture</code>. The tested Slate AX 4.8.5 label was <code>aarch64_cortex-a53_neon-vfpv4</code>. Other versions can differ.</li>
+<li>Open a trusted <strong>Check-installer.html</strong> in a browser supporting Web Crypto Ed25519. Verify its key ID independently and choose the IPK. The checker verifies the signed list, size, and digest locally.</li>
+<li>Use <a href="https://docs.gl-inet.com/router/en/4/interface_guide/plugins/">Applications → Plug-ins</a> if local uploads are supported or follow <a href="packaging-openwrt-START-HERE.html#manual-installation">manual SSH installation</a>. Never use Firmware Upgrade or Restore.</li>
+<li>Refresh <strong>Applications → Wirehound</strong> and verify the update key ID. Fresh installs start disabled.</li>
+</ol>
+<h2 id="subsequent-releases">Subsequent releases</h2>
+<p>Choose <strong>Private updates → Import update</strong>, select a newer matching <strong>.whupdate</strong>, review the signed version and size, then choose <strong>Install update</strong>. Keep the device powered and the page open. Once installed, refresh the panel and check status, settings and version. Updates restart monitoring. The running firmware and other plugins are outside the update.</p>
+<p>The GL SDK4 importer checks signature, architecture, increasing version, length, space, offsets, digest, and an offline opkg dry run. The 16 MiB limit applies to each update. Transfers use 24 KiB chunks. Partial uploads may remain in RAM until the next import or reboot. No scheduled polling, downgrades, or automatic binary rollback. Keep a known-good installer and recovery path.</p>
+<h2 id="maintaining-the-private-feed">Maintaining the private feed</h2>
+<p>Keep an encrypted backup of the existing usign keys outside the checkout. Create a keypair only for a new installation. Changing keys breaks existing updates. Use directory mode 0700 and file mode 0600. Never distribute the private key.</p>
+<p>Increment <code>VERSION</code> in <code>packaging/openwrt/build.py</code>. From the repository root, select the required targets.</p>
+<pre><code class="language-sh">python3 packaging/openwrt/feed.py aarch64_cortex-a53_neon-vfpv4 x86_64
+</code></pre>
+<p>Keys default to <code>~/.local/share/wirehound-signing/{feed.key,feed.pub}</code>. Under <code>dist/private-feed</code>, each new architecture directory contains the IPK, signed index, public key, checksums, offline checker, and update file. Existing directories are refused.</p>
+<h2 id="repeat-the-lab-tests">Repeat the lab tests</h2>
+<p>Use Linux with namespace support, the stock OpenWrt x86-64 24.10.2 rootfs, usign, Lua 5.1 with LuaSocket MIME, Playwright, Chromium and a local Vue 2 runtime. Use test keys only for fixture releases.</p>
+<pre><code class="language-sh">p=packaging/openwrt/glinet
+sh "$p/test-fixtures.sh" logs/feed-fixtures
+sh "$p/test-feed.sh" "$ROOTFS" logs/feed-fixtures
+python3 "$p/test-browser-feed.py" "$VUE_RUNTIME" "$ROOTFS" logs/feed-fixtures logs
+python3 "$p/test-release.py" "$(command -v usign)" "$RELEASE_DIRECTORY"
+</code></pre>
+<p>The test replaces the proprietary transport with a local pipe to the packaged Lua module. GL dependencies, service status and the base64 helper are simulated. The test executes real opkg, UCI and usign in a network-isolated filesystem. Only the disposable test system imports a test key into opkg. Real firmware discovery, administrator-only enforcement, upload limits, update timeouts, free flash, service restart and on-device recovery remain unverified.</p><footer><a href="index.html">All guides</a><a href="#">Back to top ↑</a></footer></article></main></html>

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Optional Pi-hole DNS evidence · Wirehound</title><link rel="stylesheet" href="guide.css">
+<header><a href="../index.html"><img src="hound.svg" alt="" width="35"> Wirehound</a>
+<a href="index.html">Guides</a><a href="../index.html#start">Get started</a></header>
+<main><nav><a href="index.html">← All guides</a><div class="toc"><a href="#enrolment">Enrolment</a><a href="#what-reaches-wirehound">What reaches Wirehound</a></div><details><summary>On this page</summary><a href="#enrolment">Enrolment</a><a href="#what-reaches-wirehound">What reaches Wirehound</a></details></nav><article><h1 id="optional-pi-hole-dns-evidence">Optional Pi-hole DNS evidence</h1>
+<p>Use this helper when Pi-hole v6 answers DNS outside Wirehound’s view. It follows new log entries without changing DNS, firewall rules, or traffic totals. It needs no API password.</p>
+<p>Build on Linux from the source root.</p>
+<pre><code class="language-sh">CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o wirehound-dns ./cmd/wirehound-dns
+</code></pre>
+<p>Install the binary in <code>/usr/local/bin</code>. The <a href="files/packaging/pihole/wirehound-dns.service">systemd unit</a> needs <code>DynamicUser</code>, <code>LoadCredential</code>, and read access to <code>/var/log/pihole/pihole.log</code> through the pihole group.</p>
+<p>In <strong>Settings → Plugins</strong>, find <strong>Applications</strong>.</p>
+<p><a href="files/docs/showcase/guide/setup-plugins.png" title="Open full-size screenshot"><img alt="Applications in the Wirehound plugin guide on an example OPNsense installation" loading="lazy" src="files/docs/showcase/guide/setup-plugins.png"/></a></p>
+<h2 id="enrolment">Enrolment</h2>
+<ol>
+<li>Generate a unique 32-byte random key for this pair of hosts. Transfer only over an authenticated, encrypted management channel. Never include the key in logs, repositories, backups for sharing or command arguments.</li>
+<li>Each private configuration file contains one ASCII line with the local private IPv4 address, a space and the remote private IPv4 address, then a newline followed by exactly 32 raw key bytes. Reverse the addresses on the other host. On the collector use plugins/dns.conf inside its private data directory, service-owned mode 0600. On Pi-hole use /etc/wirehound-dns/feed owned by root with mode 0600.</li>
+<li>Enable Applications in Wirehound. If already enabled, disable and re-enable it to reload the optional configuration. Verify UDP 48787 is bound only to the collector LAN address. No listener is created without the file. A bad configuration leaves standalone classification running and reports the feed unavailable.</li>
+<li>Install and start the helper unit on the resolver. Verify that new observations contain the Pi-hole association marker before enabling startup. No historical log import occurs. A listener indicates readiness only. It does not prove evidence is arriving.</li>
+</ol>
+<h2 id="what-reaches-wirehound">What reaches Wirehound</h2>
+<ul>
+<li>Each AES-256-GCM datagram carries a timestamp, client IPv4 or IPv6 address, public destination, and hostname. Keep clocks synchronised. Only the configured sender and in-scope clients qualify.</li>
+<li>The helper forwards up to 128 matching A or AAAA answers per second, including cached results. It skips uncertain aliases and interleaved replies.</li>
+<li>Names are hints. Direct observations take priority. The collector holds up to 4,096 address pairs for 30 seconds, rejects conflicting names, and binds each pair to the first observed client MAC.</li>
+<li>Normal metadata retention applies. The helper sends no URL paths, HTTP content, historical logs, or resolver credentials.</li>
+</ul>
+<p>To disconnect, disable and stop wirehound-dns.service, retire both configuration files and cycle Applications. Existing historical labels remain. The DNS server does not depend on Wirehound.</p><footer><a href="index.html">All guides</a><a href="#">Back to top ↑</a></footer></article></main></html>

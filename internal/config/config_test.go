@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -43,6 +44,39 @@ func TestUnsafeDir(t *testing.T) {
 	for _, p := range []string{dir, dir + "/sub", "/", "../elsewhere"} {
 		if _, err := Load(Options{DataDir: p}); err == nil {
 			t.Error(p)
+		}
+	}
+}
+
+func TestEncryptedStorageOptIn(t *testing.T) {
+	root := t.TempDir()
+	if encryptedVolume(root) {
+		t.Skip("requires an unencrypted test filesystem")
+	}
+	file := filepath.Join(root, "wirehound.toml")
+	if err := os.WriteFile(file, []byte("[storage]\nrequire_encryption = true\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, profile := range []string{"lite", "medium", "heavy"} {
+		dir := filepath.Join(root, profile)
+		base := Options{DataDir: dir, Profile: profile}
+		s, err := Load(base)
+		if err != nil || s.Storage.RequireEncryption {
+			t.Fatal("default", profile, err)
+		}
+		for _, cli := range []bool{true, false} {
+			o := base
+			o.RequireEncryptedStorage = cli
+			if !cli {
+				o.File = file
+			}
+			s, err = Load(o)
+			if err == nil || !s.Storage.RequireEncryption || !strings.Contains(err.Error(), "encrypted storage required") {
+				t.Fatal(profile, cli, err)
+			}
+			if _, err = os.Stat(dir); !os.IsNotExist(err) {
+				t.Fatal("state created during denied startup")
+			}
 		}
 	}
 }

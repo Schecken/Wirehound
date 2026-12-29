@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import io
 import os
+import re
 from pathlib import Path
 import subprocess
 import tarfile
@@ -16,7 +17,23 @@ TARGETS = {"arm_cortex-a7": "arm", "arm_cortex-a7_neon-vfpv4": "arm",
            "aarch64_cortex-a53": "arm64", "aarch64_generic": "arm64",
            "aarch64_cortex-a53_neon-vfpv4": "arm64",
            "aarch64_cortex-a72": "arm64", "x86_64": "amd64"}
-VERSION = "1.0.0-1"
+VERSION = "1.0.0-7"
+
+
+def stock_versions(recipe):
+    """Read the same literal version fields used by sdk/build.sh."""
+    def field(name, pattern):
+        values = re.findall(rf"^{name}:=(.*)$", recipe, re.MULTILINE)
+        if len(values) != 1 or not re.fullmatch(pattern, values[0]):
+            raise ValueError(f"Expected one literal {name} in sdk/Makefile")
+        return values[0]
+
+    version = field("PKG_VERSION", r"[0-9]+[.][0-9]+[.][0-9]+")
+    release = field("PKG_RELEASE", r"[1-9][0-9]*")
+    return f"{version}-{release}", f"{version}-r{release}"
+
+
+STOCK_VERSION, APK_VERSION = stock_versions((HERE / "sdk/Makefile").read_text())
 
 
 def archive(files):
@@ -57,6 +74,8 @@ def package(directory, name, arch, depends, description, files, service=False, v
                   '. "${IPKG_INSTROOT}/lib/functions.sh"\n'
                   f'default_{hook} "$0" "$@"\n')
         control[hook] = (script.encode(), 0o755)
+    if name == "luci-app-wirehound":
+        control["postinst-pkg"] = (b'#!/bin/sh\n[ -n "$IPKG_INSTROOT" ] || /etc/init.d/rpcd reload\n', 0o755)
     result = directory / f"{name}_{version}_{arch}.ipk"
     result.write_bytes(archive({"debian-binary": (b"2.0\n", 0o644),
                                 "data.tar.gz": (archive(files), 0o644),
@@ -109,15 +128,20 @@ def build(target, directory, glinet=False, public_key=None, version=VERSION):
                            "Wirehound local traffic monitor for GL.iNet Admin Panel", files, service=True, version=version)
             checksums(directory, [core])
             return core
+        config = "etc/config/wirehound"
+        files[config] = (files[config][0] + b"\toption setup_pending '1'\n", 0o600)
         core = package(directory, "wirehound", target, depends,
-                       "Wirehound local LAN traffic dashboard", files, service=True)
-    ui = package(directory, "luci-app-wirehound", "all", f"wirehound (= {VERSION}), luci-base",
+                       "Wirehound local LAN traffic dashboard", files, service=True, version=STOCK_VERSION)
+    ui = package(directory, "luci-app-wirehound", "all", f"wirehound (= {STOCK_VERSION}), luci-base",
                  "Wirehound controls for LuCI", {
         "usr/share/luci/menu.d/luci-app-wirehound.json": ((HERE / "menu.json").read_bytes(), 0o644),
         "usr/share/rpcd/acl.d/luci-app-wirehound.json": ((HERE / "acl.json").read_bytes(), 0o644),
+        "usr/libexec/rpcd/wirehound.setup": ((HERE / "wirehound.setup").read_bytes(), 0o755),
+        "usr/libexec/rpcd/wirehound.manage": ((HERE / "wirehound.manage").read_bytes(), 0o755),
+        "www/luci-static/resources/wirehound/setup.js": ((HERE / "setup.js").read_bytes(), 0o644),
         "www/luci-static/resources/view/wirehound.js": ((HERE / "wirehound.js").read_bytes(), 0o644),
         "www/luci-static/resources/wirehound/hound.svg": ((ROOT / "web/hound.svg").read_bytes(), 0o644)
-    })
+    }, version=STOCK_VERSION)
     checksums(directory, [core, ui])
 
 

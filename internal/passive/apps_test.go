@@ -118,7 +118,7 @@ func TestSessionDNS(t *testing.T) {
 		return o.Observe(nil, b, k.client, k.peer, down, 0, 6, src, dst, at.Add(time.Duration(sec)*time.Second))
 	}
 	observe(0, 10001, 16, false)
-	o.dns[k] = entry{"radio.example", at.Add(time.Second)}
+	o.dns[k] = dnsBinding{"radio.example", at, at.Add(time.Second)}
 	observe(0, 10001, 2, false)
 	if observe(5, 10002, 16, true).Domain != "" {
 		t.Fatal("leaked to another socket")
@@ -128,6 +128,9 @@ func TestSessionDNS(t *testing.T) {
 		if l.Service != "Radio" || !strings.Contains(l.Reason, "DNS answer") {
 			t.Fatal(l)
 		}
+	}
+	if observe(-1, 10001, 16, true).Domain != "" {
+		t.Fatal("TCP name used before the session began")
 	}
 	if observe(166, 10001, 2, false).Domain != "" || observe(167, 10001, 16, true).Domain != "" {
 		t.Fatal("reused socket")
@@ -144,8 +147,7 @@ func TestScopedUDPName(t *testing.T) {
 	a, _ := NewApplications([]byte("Radio\tMusic\tradio.example"))
 	k := key{client: netip.MustParseAddr("192.0.2.8"), peer: netip.MustParseAddr("198.51.100.9")}
 	at := time.Unix(900, 0)
-	packet := make([]byte, 12)
-	packet[8] = 0xc0
+	packet := dnsInitialDatagram(1, 0xc0)
 	a.udpDNS(&Labels{Domain: "video.plex.direct", Reason: " DNS answer"}, k, false, 55001, 443, packet, at, false)
 	packet[8] = 0x40
 	check := func(port, sec int, amb bool) string {
@@ -154,7 +156,7 @@ func TestScopedUDPName(t *testing.T) {
 		a.classify(&l)
 		return l.Service
 	}
-	if check(55002, 4, false) != "" || check(55001, 10, false) != "Plex" || check(55001, 11, true) != "" || check(55001, 12, false) != "" {
+	if check(55001, -1, false) != "" || check(55002, 4, false) != "" || check(55001, 10, false) != "Plex" || check(55001, 11, true) != "" || check(55001, 12, false) != "" {
 		t.Fatal("UDP name escaped tuple or ambiguity")
 	}
 }

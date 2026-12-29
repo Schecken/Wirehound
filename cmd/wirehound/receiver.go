@@ -96,12 +96,12 @@ func receive(ctx context.Context, s config.Settings, n liveSource, udp string, n
 		workers++
 		go func() { done <- eve.Run(child, st.ExternalAlerts(s.ReceiverDataset, s.EVEScope)); cancel() }()
 	}
+	workers++
+	go func() {
+		defer func() { done <- nil }()
+		st.HistoryWorker(child, s.ReceiverDataset)
+	}()
 	if s.MonitorInterface != "" {
-		workers++
-		go func() {
-			defer func() { done <- nil }()
-			st.HistoryWorker(child, s.ReceiverDataset)
-		}()
 		// Prime the existing bounded minute ring once, yielding between slices.
 		// Interactive readers share progress with the warmup.
 		workers++

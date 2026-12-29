@@ -141,12 +141,8 @@ func (st *Store) Local(ctx context.Context, q model.LocalQuery) (out model.Local
 		if !endpoint(h.Address) {
 			continue
 		}
-		if low == high {
-			h.MAC = low
-		}
 		h.Active = detail.Valid && detail.Int64 == ns
-		h.Icon, h.Evidence = localIcon(role, hint)
-		hardwareHint(&h)
+		identifyHost(&h, low, role, hint, low != high)
 		h.LastSeen = time.Unix(0, ns).UTC()
 		out.Hosts = append(out.Hosts, h)
 	}
@@ -171,6 +167,7 @@ func (st *Store) Local(ctx context.Context, q model.LocalQuery) (out model.Local
 		if err = liveTunnels(ctx, tx, q, &out); err != nil {
 			return out, err
 		}
+		st.book.annotateTunnels(q, &out)
 	}
 	where, args = filterHost(q, where, args)
 	// Normalize a selected receiving LAN peer without reversing Internet

@@ -8,6 +8,7 @@ type EndpointRules struct {
 	Labels    map[string]string
 	Watch     map[string]bool
 	AdMinutes int
+	AdFields  bool `json:",omitempty"`
 }
 
 // Members are workspace address keys captured when the limit was set.

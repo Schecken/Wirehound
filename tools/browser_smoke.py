@@ -6,9 +6,11 @@ import tempfile
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright, expect
+from settings_nav import close_settings, expand_settings, settings_panel
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / os.getenv("WIREHOUND_BINARY", "bin/wirehound")
+SHOTS = Path(os.getenv("WIREHOUND_SHOTS", ROOT / "logs"))
 
 
 def check(page, url, code):
@@ -26,12 +28,12 @@ def check(page, url, code):
     for width in (1280, 375):
         page.set_viewport_size({"width": width, "height": 900})
         assert page.evaluate("document.documentElement.scrollWidth") <= width
-        page.screenshot(path=ROOT / f"logs/dashboard-{width}.png", full_page=True)
+        page.screenshot(path=SHOTS / f"dashboard-{width}.png", full_page=True)
     assert not page.locator("#filters-panel").count() and page.locator("#flows").is_hidden() and page.locator("#application-intelligence").is_hidden()
     expect(page.locator("#activity-learning")).to_be_hidden()
-    page.locator('.main-nav a[href="#settings"]').click()
-    expect(page.locator("#activity-learning")).to_be_visible()
+    settings_panel(page, "monitoring", "#activity-learning")
     expect(page.locator("#ai-model")).to_contain_text("Off")
+    close_settings(page)
     page.locator('.main-nav a[href="#analytics"]').click()
     page.locator("#tab-Services").click()
     page.locator("#Services").wait_for()
@@ -70,6 +72,9 @@ def check(page, url, code):
     expect(page.locator("#signatures")).to_be_visible()
     assert "Synthetic test notification" in page.locator("#alerts").inner_text()
     page.locator('#alerts a[href="#alert-options"]').click()
+    expect(page.locator("#alert-options")).to_be_visible()
+    settings_panel(page, "privacy", "#rules")
+    expand_settings(page, "custom-rules")
     expect(page.locator(".privacy-editor")).to_have_count(3)
     severity=page.locator(".privacy-editor").first.get_by_label("Severity")
     severity.select_option("2")
@@ -80,6 +85,7 @@ def check(page, url, code):
     assert "3 matches" in page.locator("#rules form[action='/rules'] output").inner_text()
     page.get_by_text("Apply locally", exact=True).click()
     page.locator("#rules form[action='/rules'] output").get_by_text("Saved", exact=False).wait_for()
+    close_settings(page)
     page.reload()
     page.locator('.main-nav a[href="#alerts"]').click()
     expect(page.locator("#findings")).to_contain_text("Local-only device contacted the internet")
@@ -94,7 +100,7 @@ def check(page, url, code):
     page.goto(url+"?dataset=packets")
     expect(total).to_have_text("3.5 KB")
     page.set_viewport_size({"width": 1280, "height": 920})
-    page.screenshot(path=ROOT / "logs/capture.png", full_page=True)
+    page.screenshot(path=SHOTS / "capture.png", full_page=True)
     page.locator('.main-nav a[href="#analytics"]').click()
     page.locator("#Devices a").first.click()
     page.locator("#evidence .row a").first.click()
@@ -104,14 +110,14 @@ def check(page, url, code):
     for width in (1280, 375):
         page.set_viewport_size({"width": width, "height": 920})
         assert page.evaluate("document.documentElement.scrollWidth") <= width
-        page.screenshot(path=ROOT / f"logs/packets-{width}.png", full_page=True)
+        page.screenshot(path=SHOTS / f"packets-{width}.png", full_page=True)
     boxes = page.locator("input[name=frame]")
     assert boxes.count() == 8
     boxes.first.check()
     boxes.nth(2).check()
     with page.expect_download() as download:
         page.get_by_text("Export selected PCAPNG").click()
-    download.value.save_as(ROOT / "logs/selected.pcapng")
+    download.value.save_as(SHOTS / "selected.pcapng")
     print("Device, conversation, hex and two-frame download passed")
     if page.locator("#decode-file").count():
         page.locator("#decode-file").click()
@@ -133,7 +139,7 @@ def check(page, url, code):
     checks.nth(6).check()
     with page.expect_download() as ring:
         page.get_by_text("Download selected frames").click()
-    ring.value.save_as(ROOT / "logs/ring.pcapng")
+    ring.value.save_as(SHOTS / "ring.pcapng")
     page.locator("#release").click()
     assert page.locator("#results input").count() == 0
     print("Two closed segments, byte view, export and release passed")
@@ -142,7 +148,7 @@ def check(page, url, code):
 
 
 def main():
-    (ROOT / "logs").mkdir(exist_ok=True)
+    SHOTS.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as root:
         subprocess.run([APP, "import", "--data-dir", "data", "--dataset", "demo",
                         "--local-cidr", "192.168.1.0/24", ROOT / "contracts/flow.ndjson"],
@@ -164,14 +170,14 @@ def main():
             url = proc.stdout.readline().split()[-1]
             code = proc.stdout.readline().split()[-1]
             with sync_playwright() as playwright:
-                browser = playwright.chromium.launch(headless=True)
+                browser = playwright.chromium.launch(headless=True, executable_path=os.getenv("CHROMIUM"))
                 check(browser.new_page(timezone_id="UTC"), url, code)
                 browser.close()
         finally:
             proc.send_signal(signal.SIGINT)
             assert proc.wait(timeout=10) == 0
         result = subprocess.check_output([APP, "open", "--data-dir", "data", "--dataset", "roundtrip",
-                                          "--local-cidr", "192.168.1.0/24", ROOT / "logs/selected.pcapng"], cwd=root)
+                                          "--local-cidr", "192.168.1.0/24", SHOTS / "selected.pcapng"], cwd=root)
         assert b'"Accepted":2' in result
 
 

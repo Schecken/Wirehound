@@ -87,6 +87,9 @@ type dimension struct {
 	title, expr string
 	groups      map[string]*group
 	overflow    bool
+	observe     func(*group)
+	// Sparse per-domain exclusions for the privacy sample only.
+	peers map[string]*group
 }
 
 func (d *dimension) add(name, direction string, n *big.Int) {
@@ -108,35 +111,79 @@ func (d *dimension) add(name, direction string, n *big.Int) {
 	}
 	g.add(direction, n)
 }
+
+// The public domain ranking retains all traffic. A hostname can be both a
+// WireGuard peer and a normal site, so exclude only the exact peer bytes.
+func (d *dimension) excludePeer(name, dir string, n *big.Int) {
+	if d.peers == nil {
+		d.peers = make(map[string]*group)
+	}
+	if d.peers[name] == nil {
+		d.peers[name] = &group{name: name}
+	}
+	d.peers[name].add(dir, n)
+}
+
 func (d *dimension) ranking(ctx context.Context, tx *sql.Tx, where string, args []any) (model.Ranking, error) {
 	var best leaderboard
+	finish := func(g *group) {
+		if g != nil && d.observe != nil {
+			if peer := d.peers[g.name]; peer != nil {
+				outside := &group{name: g.name}
+				outside.up.Sub(&g.up, &peer.up)
+				outside.down.Sub(&g.down, &peer.down)
+				outside.total.Add(&outside.up, &outside.down)
+				if outside.total.Sign() > 0 {
+					d.observe(outside)
+				}
+				delete(d.peers, g.name)
+			} else {
+				d.observe(g)
+			}
+		}
+		best.finish(g)
+	}
 	if !d.overflow {
 		for _, g := range d.groups {
-			best.finish(g)
+			finish(g)
 		}
 		return best.rows(d.title), nil
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT "+d.expr+",direction,bytes_decimal FROM traffic"+where+" AND direction IN ('upload','download') ORDER BY 1", args...)
+	// Rebuild the intersection alongside each ordered domain instead of
+	// retaining an unbounded second index when the grouping limit is hit.
+	projection := d.expr + ",direction,bytes_decimal"
+	if d.observe != nil {
+		projection += "," + siteService
+		d.peers = nil
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT "+projection+" FROM traffic"+where+" AND direction IN ('upload','download') ORDER BY 1", args...)
 	if err != nil {
 		return model.Ranking{}, err
 	}
 	defer rows.Close()
 	var current *group
 	var size big.Int
+	var name, dir, n, service string
+	dest := []any{&name, &dir, &n}
+	if d.observe != nil {
+		dest = append(dest, &service)
+	}
 	for rows.Next() {
-		var name, dir, n string
-		if err = rows.Scan(&name, &dir, &n); err != nil {
+		if err = rows.Scan(dest...); err != nil {
 			return model.Ranking{}, err
 		}
 		if current == nil || current.name != name {
-			best.finish(current)
+			finish(current)
 			current = &group{name: name}
 		}
 		if _, ok := size.SetString(n, 10); !ok {
 			return model.Ranking{}, errors.New("invalid stored bytes")
 		}
 		current.add(dir, &size)
+		if service == "WireGuard" {
+			d.excludePeer(name, dir, &size)
+		}
 	}
-	best.finish(current)
+	finish(current)
 	return best.rows(d.title), rows.Err()
 }

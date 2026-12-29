@@ -9,7 +9,7 @@ import (
 func TestHardwareHint(t *testing.T) {
 	h := model.LocalHost{MAC: "00:11:32:00:00:01", Icon: "device"}
 	hardwareHint(&h)
-	if h.Icon != "server" || !strings.Contains(h.Evidence, "Synology") {
+	if h.Icon != "server" || !strings.Contains(h.Manufacturer, "Synology") || !strings.Contains(h.Evidence, h.Manufacturer) || h.Name != "" {
 		t.Fatal(h)
 	}
 	h.Icon = "camera"

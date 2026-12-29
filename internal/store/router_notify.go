@@ -72,7 +72,7 @@ func (n *RouterNotifier) send(ctx context.Context, d Destination, now time.Time)
 	var count, severity int
 	err := n.st.DeliveryReady()
 	if err == nil {
-		err = n.st.reader.QueryRowContext(ctx, "SELECT count(*),coalesce(min(severity),0) FROM signature WHERE dataset=? AND at>? AND at<=?", id, start.UnixNano(), end.UnixNano()).Scan(&count, &severity)
+		err = n.st.reader.QueryRowContext(ctx, "SELECT count(*),coalesce(min(severity),0) FROM signature a"+quietJoin+" WHERE q.token IS NULL AND a.dataset=? AND at>? AND at<=?", id, start.UnixNano(), end.UnixNano()).Scan(&count, &severity)
 	}
 	n.mu.Lock()
 	if g != n.generation {

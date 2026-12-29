@@ -1,5 +1,16 @@
 # Release notes
 
+## Unreleased
+- Stock OpenWrt core and LuCI packages now share revision 14 across opkg and apk builds. Managed feeds use the same SDK recipe.
+- Compare seven days in Daily report → Changes, inspect hourly Video, Social, and Other traffic, and compare uploads and downloads through matching hours. Older reports show totals where the breakdown is unavailable.
+- Explore local processing, optional encrypted storage, and outbound connections in the [privacy guide](docs/privacy.md). Try the new device privacy examples and daily comparison in the tour.
+
+- Discover active devices from observed traffic and organise the network diagram by configured subnet.
+- Review advertising and analytics contacts by provider. Recognised VPN traffic has separate visibility limits.
+- Compare daily traffic and investigate unusual uploads. Review urgent alerts first, hide matching repeats, and restore them from History.
+- Use alert actions directly on the card, including on narrow screens.
+- Build a guided installer for compatible GL.iNet and OpenWrt routers. Verify hardware and storage requirements before use.
+
 ## 1.0.0
 
 First stable release. The application and database format are unchanged from rc.12. The OPNsense package is 1.0.0 and the Slate 7 package is 1.0.0-1. The signed checksum list covers all published downloads.

@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import time
 from playwright.sync_api import sync_playwright
+from settings_nav import close_settings, settings_panel
 from workload import batch
 
 APP = Path(__file__).resolve().parents[1] / os.getenv("WIREHOUND_BINARY","bin/wirehound")
@@ -25,7 +26,7 @@ def main():
             url=proc.stdout.readline().split()[-1]
             code=proc.stdout.readline().split()[-1]
             with sync_playwright() as driver:
-                browser=driver.chromium.launch()
+                browser=driver.chromium.launch(executable_path=os.getenv("CHROMIUM"))
                 page=browser.new_page(viewport={"width":375,"height":900})
                 page.set_default_timeout(8000)
                 errors=[]
@@ -88,7 +89,7 @@ def main():
                 page.locator('[data-counter=total]').get_by_text("9 KB",exact=True).wait_for(state="attached",timeout=summary_timeout)
                 updates=[]
                 page.on("request",lambda req: updates.append(req.url) if req.url.endswith("/api/v1/reputation") else None)
-                page.locator('.main-nav a[href="#settings"]').click()
+                settings_panel(page, "updates", "#review-download")
                 page.locator("#review-download").click()
                 assert page.get_by_text("Stay offline",exact=True).evaluate("el=>document.activeElement===el")
                 page.get_by_text("Stay offline",exact=True).click()
@@ -96,6 +97,7 @@ def main():
                 page.locator("#local-copy").set_input_files({"name":"drop.json","mimeType":"application/json",
                     "buffer":b'{"cidr":"198.51.100.0/24"}\n{"copyright":"Example","timestamp":1700000000}'})
                 page.locator("#copy-status").get_by_text("IPv4 ranges: 1").wait_for()
+                close_settings(page)
                 source.sendto(batch(4,4,4),addr)
                 time.sleep(1)
                 page.goto(url+"?dataset=synthetic-preview&direction=upload#investigate")

@@ -29,12 +29,17 @@ type Overview struct {
 }
 
 type AlertReview struct {
+	CanHide                                                     bool
+	Headline, NextStep, Client, Scope                           string
+	Routine                                                     bool
 	Peer                                                        string
 	RelatedRules                                                []string
 	ID, State, Version, Brief, Hint, Country, Priority, Related string
 	Estimate                                                    *AppEstimate
 }
 type Summary struct {
+	HiddenRepeats                                []Line              `json:"-"`
+	AdCheck                                      AdCheck             `json:"-"`
 	PreviousNS                                   *int64              `json:"-"`
 	Trace                                        []EndpointSelection `json:"-"`
 	Reviews                                      []AlertReview       `json:"-"`
@@ -65,3 +70,14 @@ type Ranking struct {
 type Line struct{ Label, Detail, Link string }
 
 var ErrExpired = errors.New("requested history expired")
+
+// InboxAlertCount excludes country summaries added outside the paginated query.
+func (s *Summary) InboxAlertCount() int {
+	n := len(s.Alerts)
+	for _, r := range s.Reviews {
+		if r.Country != "" {
+			n--
+		}
+	}
+	return n
+}

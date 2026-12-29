@@ -50,6 +50,10 @@ func TestSharedDiagram(t *testing.T) {
 	for _, bad := range []string{`"columns":0`, `"columns":5`, `"columns":-1`, `"columns":9223372036854775807`} {
 		call("PUT", origin, tag, strings.Replace(body, `"columns":4`, bad, 1), 400)
 	}
+	for _, bad := range []string{`{"192.0.2.1/24":"Lab"}`, `{"invalid":"Lab"}`, `{"192.0.2.0/24":" "}`, `{"192.0.2.0/24":"` + strings.Repeat("x", 49) + `"}`} {
+		call("PUT", origin, tag, strings.Replace(body, `"groups"`, `"subnetNames":`+bad+`,"groups"`, 1), 400)
+	}
+	body = strings.Replace(body, `"groups"`, `"subnetNames":{"192.0.2.0/24":"Cameras","2001:db8::/64":"Lab"},"groups"`, 1)
 	next := call("PUT", origin, tag, body, 200)
 	call("PUT", origin, tag, "[]", 412)
 	handler, _ = New(host, s, &fake{}, time.Now)
@@ -57,6 +61,9 @@ func TestSharedDiagram(t *testing.T) {
 	h.lan = &lanAccess{plain: true, host: host}
 	if call("GET", "", "", "", 200) != next || next == tag {
 		t.Fatal("lost edit")
+	}
+	if _, _, saved := h.readDiagram(); saved == nil || saved.SubnetNames["192.0.2.0/24"] != "Cameras" || saved.SubnetNames["2001:db8::/64"] != "Lab" {
+		t.Fatal("lost subnet labels")
 	}
 }
 

@@ -1,13 +1,18 @@
 package store
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 	"wirehound/contracts"
@@ -201,5 +206,76 @@ func TestUpgradeV5Signatures(t *testing.T) {
 	}
 	if err = checkSnapshot(t.Context(), copies[0]); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestEncryptedDestinations(t *testing.T) {
+	ctx := t.Context()
+	s := settings(t)
+	s.Storage.RequireEncryption = true
+	if err := s.CheckStorage(s.DataDir); err == nil {
+		t.Skip("requires unencrypted test storage")
+	}
+	if st, err := Open(ctx, s); err == nil {
+		st.Close()
+		t.Fatal("opened unencrypted history")
+	}
+	if _, err := os.Stat(s.DataDir); !os.IsNotExist(err) {
+		t.Fatal("created history on denied volume")
+	}
+	s.Storage.RequireEncryption = false
+	st := openTest(t, s)
+	defer st.Close()
+	dir := t.TempDir()
+	dst := filepath.Join(dir, "copy")
+	st.settings.Storage.RequireEncryption = true
+	if err := st.Backup(ctx, dst, nil); err == nil {
+		t.Fatal("allowed plaintext backup")
+	}
+	if _, err := os.Stat(dst); !os.IsNotExist(err) {
+		t.Fatal("created plaintext backup")
+	}
+	st.settings.Storage.RequireEncryption = false
+	if err := st.Backup(ctx, dst, nil); err != nil {
+		t.Fatal(err)
+	}
+	target := settings(t)
+	target.Storage.RequireEncryption = true
+	if err := Restore(ctx, dst, target); err == nil || !strings.Contains(err.Error(), "encrypted storage required") {
+		t.Fatal("restore ignored target policy", err)
+	}
+	// Simulate a valid backup produced with encrypted storage enabled. The
+	// archived policy applies even without the CLI flag on the restore command.
+	file := filepath.Join(dst, "wirehound.toml")
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = bytes.Replace(raw, []byte("require_encryption = false"), []byte("require_encryption = true"), 1)
+	if err = os.WriteFile(file, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(dst, "manifest.json")
+	data, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]string
+	if err = json.Unmarshal(data, &m); err != nil {
+		t.Fatal(err)
+	}
+	m["wirehound.toml"] = fmt.Sprintf("%x", sha256.Sum256(raw))
+	if data, err = json.Marshal(m); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(manifest, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	target.Storage.RequireEncryption = false
+	if err = Restore(ctx, dst, target); err == nil || !strings.Contains(err.Error(), "encrypted storage required") {
+		t.Fatal("restore ignored archived policy", err)
+	}
+	if _, err = os.Stat(target.DataDir); !os.IsNotExist(err) {
+		t.Fatal("created plaintext restore")
 	}
 }

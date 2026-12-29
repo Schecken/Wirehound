@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Which devices contact ad services? · Wirehound</title><link rel="stylesheet" href="guide.css">
+<header><a href="../index.html"><img src="hound.svg" alt="" width="35"> Wirehound</a>
+<a href="index.html">Guides</a><a href="../index.html#start">Get started</a></header>
+<main><nav><a href="index.html">← All guides</a><div class="toc"><a href="#privacy-incidents">Privacy incidents</a><a href="#service-evidence-and-privacy-alerts">Service evidence and privacy alerts</a><a href="#coverage">Coverage</a><a href="#what-did-the-device-send">What did the device send?</a><a href="#compare-one-device-over-time">Compare one device over time</a><a href="#what-counts">What counts</a><a href="#choose-how-much-you-want-to-hear-about">Choose how much you want to hear about</a><a href="#when-repeated-contacts-matter">When repeated contacts matter</a><a href="#sources-and-verification">Sources and verification</a></div><details><summary>On this page</summary><a href="#privacy-incidents">Privacy incidents</a><a href="#service-evidence-and-privacy-alerts">Service evidence and privacy alerts</a><a href="#coverage">Coverage</a><a href="#what-did-the-device-send">What did the device send?</a><a href="#compare-one-device-over-time">Compare one device over time</a><a href="#what-counts">What counts</a><a href="#choose-how-much-you-want-to-hear-about">Choose how much you want to hear about</a><a href="#when-repeated-contacts-matter">When repeated contacts matter</a><a href="#sources-and-verification">Sources and verification</a></details></nav><article><h1 id="which-devices-contact-ad-services">Which devices contact ad services?</h1>
+<p>Open <strong>Daily report → Privacy</strong>, choose a device, and select <strong>Most sent</strong> to see the largest uploads first. Expand a provider for hostnames, times, and bytes in each direction. Check the evidence before changing settings. A service contact alone cannot establish tracking.</p>
+<h2 id="privacy-incidents">Privacy incidents</h2>
+<p>Choose the selected UTC day or <strong>7 days</strong>. Each card combines one address and category. Twenty ID5 hostnames can appear together. Check who used that address at the time, especially on a shared gateway.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Category</th>
+<th>What to check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Advertising</td>
+<td>Review sponsored browser placements and site ad settings. Ad infrastructure alone cannot identify an impression or click.</td>
+</tr>
+<tr>
+<td>Ad identity</td>
+<td><a href="https://wiki.id5.io/docs/initiate-cookie-sync-to-id5">ID5</a> supports cookie matching. Compare visits with third-party cookies blocked. Hostnames cannot prove that IDs were exchanged.</td>
+</tr>
+<tr>
+<td>Session replay</td>
+<td><a href="https://learn.microsoft.com/en-us/clarity/faq">Clarity</a>, Hotjar, and FullStory support interaction analysis. Check the website or in-app browser. A script download does not confirm recording.</td>
+</tr>
+<tr>
+<td>Usage analytics</td>
+<td>Check optional analytics and compare another day.</td>
+</tr>
+<tr>
+<td>Audience measurement</td>
+<td>Review consent for audience research and profiling.</td>
+</tr>
+<tr>
+<td>Ad verification</td>
+<td>These endpoints can measure visibility or detect invalid traffic.</td>
+</tr>
+<tr>
+<td>Consent management</td>
+<td>A check may implement a privacy choice. Blocking it can interfere with that choice.</td>
+</tr>
+<tr>
+<td>App diagnostics</td>
+<td>Check application logging, crash reports, and optional diagnostics. <a href="https://docs.datadoghq.com/api/latest/logs/send-logs/">Datadog log intake</a> differs from browser monitoring. <a href="https://firebase.google.com/docs/projects/manage-installations">Firebase installations</a> can support configuration and registration.</td>
+</tr>
+<tr>
+<td>Finance app telemetry</td>
+<td>Review optional analytics in the app. Collection endpoints do not establish that trades or balances were sent.</td>
+</tr>
+<tr>
+<td>Camera cloud storage</td>
+<td>Check cloud recording. <a href="https://support.lollipop.camera/hc/en-us/articles/26030968610585-What-is-Private-Connection">Lollipop Private Connection</a> limits remote viewing and event videos. Storage traffic cannot establish the contents of a clip.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Incidents use retained hostnames, including DNS associations. They exclude unnamed provider estimates and do not change firewall rules or alerts. The same bytes appear in other reports. Count them once.</p>
+<p>The monitor can scan seven UTC dates, 500,000 detail rows, 512 address/category/provider/day combinations, and 32 hosts each. Results may be cached for a minute. An unseen provider simply lacked a prior match at that address in the six-day sample. Expired detail, missing names, or gaps can hide earlier visits.</p>
+<h2 id="service-evidence-and-privacy-alerts">Service evidence and privacy alerts</h2>
+<p>Search <strong>Services contacted</strong> for an exact destination. <strong>Observed host</strong> comes from HTTP or a visible handshake. <strong>Probable host</strong> uses DNS. <strong>Reported host</strong> comes from other records. A hostname can indicate a service’s usual role without identifying the app or action.</p>
+<p>These prompts appear when you open the report. They do not send notifications.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Prompt</th>
+<th>Evidence</th>
+<th>Next step</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sensitive fields</td>
+<td>A coordinate pair, advertising ID, vendor ID, or Analytics client ID in readable HTTP</td>
+<td>Check location and tracking permissions.</td>
+</tr>
+<tr>
+<td>Recurring on a low-traffic device</td>
+<td>Six distinct five-minute provider windows, at most 1 MB of device traffic, and device activity spanning an hour</td>
+<td>Check background refresh. The device may have been in use.</td>
+</tr>
+<tr>
+<td>Recurring across devices</td>
+<td>Two or more device identities with six windows each</td>
+<td>Look for shared apps or sites.</td>
+</tr>
+<tr>
+<td>Unusual upload volume</td>
+<td>At least triple the median and 100,000 bytes above it, using at least three comparable earlier days with uploads to that provider</td>
+<td>Compare app use and analytics settings.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Recurrence prompts and unusual uploads require a directly observed destination with outbound traffic. The <strong>Recurring</strong> filter simply counts provider windows on one device during the day. Multiple names in one window count once.</p>
+<h2 id="coverage">Coverage</h2>
+<p><strong>Overview → Ads &amp; analytics</strong> uses the selected period and current local list. Daily reports use names available at the time. List edits, retained detail, and sample limits can produce different results. An empty list cannot rule out tracking.</p>
+<h3 id="why-can-the-percentage-be-low">Why can the percentage be low?</h3>
+<p>Coverage measures bytes, so one large unnamed transfer can dominate. Suppose 7.7 MB of 100 MB have names. If a <a href="https://www.wireguard.com/">WireGuard</a> tunnel accounts for 90 MB, including 0.1 MB with a peer name, then 7.6 of the remaining 10 MB have names. That’s <strong>76% outside the tunnel</strong>.</p>
+<ul>
+<li><strong>Visibility by device</strong> shows where most unnamed bytes came from.</li>
+<li><strong>Name sources &amp; gaps</strong> shows how names were obtained. Large volumes on UDP 443 can reflect encrypted web traffic. A port cannot identify a service.</li>
+<li>Compare similar activity with similar coverage. Missed handshakes, encrypted DNS, and hidden names leave gaps. Even 100% coverage applies only to recorded traffic.</li>
+</ul>
+<h3 id="what-does-a-probable-provider-mean">What does a probable provider mean?</h3>
+<p><strong>Probable providers</strong> estimates who received some unnamed traffic. Estimates stay separate from hostname totals, alerts, field evidence, and behaviour comparisons.</p>
+<p><a href="files/docs/showcase/guide/provider-estimates.png" title="Open full-size screenshot"><img alt="Probable providers with moderate and low confidence shown separately" loading="lazy" src="files/docs/showcase/guide/provider-estimates.png"/></a></p>
+<p>A direct monitor looks for HTTP Host, TLS, or <a href="https://www.rfc-editor.org/rfc/rfc9000.html#section-7.2">QUIC</a> names for the same device, network, hardware address, VLAN, server IP, protocol, and remote port in one fixed five-minute UTC window. It checks TCP ports 80, 443, 8080, and 8443, plus UDP 443, excluding recognised WireGuard traffic.</p>
+<ul>
+<li><strong>Low</strong> means one minute of directly named activity.</li>
+<li><strong>Moderate</strong> means at least two distinct minutes. A single connection can span several minutes.</li>
+</ul>
+<p>A conflicting provider, unknown name, or ambiguous connection at the address can invalidate the estimate, even from another device. DNS, IP ownership, and manual labels alone never qualify. Only <a href="files/internal/policy/provider.go.txt">selected providers</a> and <a href="files/internal/policy/ad-services.tsv">built-in services</a> qualify.</p>
+<h3 id="who-is-using-the-vpn">Who is using the VPN?</h3>
+<p><strong>Daily report → VPN</strong> infers likely client and server roles from <a href="https://www.wireguard.com/protocol/">WireGuard handshakes</a>. Either peer can renew a session. Mixed directions or missed exchanges can leave roles uncertain.</p>
+<p>Check the likely server for onward connections. If it rewrites source addresses, its own and forwarded traffic can look alike. You cannot attribute a site to an individual VPN client. Adding tunnel and onward traffic can count the same transfer twice.</p>
+<h3 id="which-names-are-checked">Which names are checked?</h3>
+<p>Wirehound checks valid hostnames before displaying leading domains. <strong>Leading domains only</strong> means only a ranking was available. The overview can retain 512 matched hostname groups. Detailed history can keep 512 site/service pairs and 512 additional names. Some named traffic may remain unchecked.</p>
+<p>Direct observations take priority. A recent DNS answer must match the client’s query. Conflicting names can leave the link unresolved. Wirehound can reuse evidence for the same active connection, but a DNS match stays probable. No extra lookup is needed.</p>
+<h2 id="what-did-the-device-send">What did the device send?</h2>
+<p>In <strong>Most sent</strong>, check the device, hostname, and UTC interval. Byte counts include headers, acknowledgements, and retries. A missing directional split means insufficient evidence. A provider can have several destinations and the same service can be used by several apps.</p>
+<p><a href="files/docs/showcase/guide/service-evidence.png" title="Open full-size screenshot"><img alt="A readable Google request with a publisher ID field and a probable AdSense or Google Publisher Tag match" loading="lazy" src="files/docs/showcase/guide/service-evidence.png"/></a></p>
+<p><em>Wirehound saw a publisher ID field. The value was discarded, and the request alone cannot confirm that an ad appeared.</em></p>
+<p>For example, a Unity Ads configuration host suggests a settings request. A readable <strong>Coordinate pair</strong> at <code>o.isx.unity3d.com</code> is stronger evidence. Check app location permissions, change one setting, then repeat the same activity. A map point or estimate can resemble a GPS reading.</p>
+<h3 id="optional-checks-on-a-direct-monitor">Optional checks on a direct monitor</h3>
+<p>A signed-in administrator can enable <strong>Settings → Privacy &amp; ads → Check readable ad requests</strong>. This is off by default, unavailable on the shared HTTP dashboard, and excluded from settings transfers. Turning it off stops new checks. Existing results expire with the report. Only viewers with inspection access can see field types.</p>
+<p><strong>Fields seen</strong> combines types observed during the day. Several types can come from separate requests. The check discards values, URLs, headers, and bodies. Protect reports and screenshots. Packet recording and external intrusion detection have separate settings.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Visible type</th>
+<th>What matched</th>
+<th>What remains unknown</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Coordinate pair</td>
+<td>Latitude and longitude in range in the same object or parameter set, excluding a zero pair</td>
+<td>Whether they were GPS readings, estimates, placeholders or a map point</td>
+</tr>
+<tr>
+<td>Advertising ID</td>
+<td>A named field such as <code>idfa</code> or <code>gaid</code> with a nonzero UUID-shaped value</td>
+<td>Whether the identifier was valid, reused or linked to a person</td>
+</tr>
+<tr>
+<td>App bundle</td>
+<td>An app bundle field containing a package-shaped value</td>
+<td>Which app was actually running</td>
+</tr>
+<tr>
+<td>Device model</td>
+<td>A model-like value in an explicit device model field</td>
+<td>Whether it described the sending hardware</td>
+</tr>
+<tr>
+<td>OS version</td>
+<td>A version string in a named OS field</td>
+<td>The installed software</td>
+</tr>
+<tr>
+<td>Screen size</td>
+<td>A width and height pair</td>
+<td>Whether these were the physical display dimensions</td>
+</tr>
+<tr>
+<td>Language</td>
+<td>A short language or locale code</td>
+<td>The user's identity or location</td>
+</tr>
+<tr>
+<td>Vendor ID</td>
+<td>A vendor-scoped identifier field with a nonzero UUID shape</td>
+<td>Its value, the owner or any link to an advertising ID</td>
+</tr>
+<tr>
+<td>IP address</td>
+<td>An explicit client or device address field in the request data</td>
+<td>Whether the address belonged to this device or network</td>
+</tr>
+<tr>
+<td>Network operator, Connection type</td>
+<td>An operator name or code, or a connection label</td>
+<td>The subscriber or actual network used</td>
+</tr>
+<tr>
+<td>Country code, Time zone</td>
+<td>A two-letter country field or time zone pattern</td>
+<td>Where the user was</td>
+</tr>
+<tr>
+<td>Battery status, Screen brightness, Wired headset, Audio volume</td>
+<td>A named status, fraction or switch in request data</td>
+<td>The actual device state or reason it was requested</td>
+</tr>
+<tr>
+<td>CPU count, Boot time, Free memory, Total memory, Free storage</td>
+<td>A characteristic with the expected numeric form</td>
+<td>The device identity, units or whether those details were retained downstream</td>
+</tr>
+<tr>
+<td>Event timestamp</td>
+<td>A named timestamp field with a plausible numeric length</td>
+<td>The event itself or its accuracy</td>
+</tr>
+<tr>
+<td>Domain field</td>
+<td>A domain-shaped value inside a supported request</td>
+<td>The site a person visited</td>
+</tr>
+<tr>
+<td>Analytics client ID</td>
+<td>A two-part numeric client identifier</td>
+<td>An account or a person's identity</td>
+</tr>
+<tr>
+<td>Measurement ID</td>
+<td>A Google Analytics data stream label</td>
+<td>A visitor ID</td>
+</tr>
+<tr>
+<td>Event name</td>
+<td>An event parameter with a supported name format</td>
+<td>The precise action or its outcome</td>
+</tr>
+<tr>
+<td>Publisher ID</td>
+<td>A publisher code on an AdSense script request</td>
+<td>An ad view, click or payment</td>
+</tr>
+</tbody>
+</table></div>
+<p>Checks require a complete outbound HTTP/1 GET or POST to a built-in listed host in one captured TCP packet. Limits are 4,096 request bytes, 2,048 body bytes, 32 headers, 32 fields, and four JSON object levels. Encoded, split, compressed, incomplete, or ambiguous requests can be missed. Header-only capture usually misses them. Encrypted traffic, DNS, and NetFlow cannot supply these fields.</p>
+<ul>
+<li><strong>Google Analytics</strong> checks literal <code>cid</code>, <code>tid</code>, and <code>en</code> on <code>/g/collect</code> at <code>www.google-analytics.com</code> or <code>region1.google-analytics.com</code>.</li>
+<li><strong>AdSense</strong> checks <code>client=ca-pub-</code> followed by 16 digits on <code>pagead2.googlesyndication.com/pagead/js/adsbygoogle.js</code>. Normal HTTPS hides these parameters.</li>
+<li><strong>Unity</strong> short keys such as <code>cip</code> and <code>ifv</code> need corroborating fields at <code>o.isx.unity3d.com</code>. A packet address alone cannot qualify.</li>
+</ul>
+<p>Each device can retain 16 destination entries per day. Field evidence can displace ordinary entries. Older reports may retain only totals. See <a href="daily-report.html">daily retention limits</a>.</p>
+<h2 id="compare-one-device-over-time">Compare one device over time</h2>
+<p>Choose <strong>Device activity → Provider history</strong> and a 7- or 30-day range. It includes the selected day. Comparisons need matching dataset, network, address, and device identity. Missing days never count as zero.</p>
+<p><a href="files/docs/showcase/guide/provider-history.png" title="Open full-size screenshot"><img alt="Seven days of provider history with AppsFlyer first seen in the sample" loading="lazy" src="files/docs/showcase/guide/provider-history.png"/></a></p>
+<p><em>Check recent app installs or site visits. Better hostname visibility can also make an existing provider appear new.</em></p>
+<ul>
+<li><strong>Seen before</strong> includes positive matches on partial days. <strong>First seen in this sample</strong> needs three comparable earlier days. A comparable day needs network activity spanning 20 hours and 12 active hours on the device.</li>
+<li><strong>Additional visible types</strong> compares readable evidence on both sides. A change in visibility can explain a new type.</li>
+<li><strong>Alerts → Privacy findings</strong> can flag a provider count at least double the usual count and at least three higher. The baseline uses the upper middle count from three to seven comparable days. This prompt adds no badge or notification.</li>
+</ul>
+<h2 id="what-counts">What counts</h2>
+<p>The <a href="files/internal/policy/ad-services.tsv">offline list</a> covers 135 domain patterns across 44 providers, including subdomains. Ads covers delivery and auctions. Ad measurement covers attribution. Analytics can include unrelated performance monitoring.</p>
+<p>To add up to 256 names, open <strong>Settings → Privacy &amp; ads → Ads &amp; analytics providers → Manage</strong>. Refresh after editing. <strong>Check V2Fly</strong> asks to contact GitHub once. You choose which suggestions to add.</p>
+<h2 id="choose-how-much-you-want-to-hear-about">Choose how much you want to hear about</h2>
+<p><strong>Occasional review.</strong> Under <strong>Privacy &amp; ads → Custom privacy rules → Manage</strong>, back up existing rules. Choose <strong>Add 8 privacy checks</strong> or merge <a href="files/contracts/ad-privacy.json">the eight rules</a> in <strong>Advanced · JSON</strong>. Keep IDs unique, increment Revision on edits, and stay within 16 rules on LAN. <strong>Dry run</strong> previews the latest 1,000 events on shared LAN. <strong>Apply locally</strong> saves matches to <strong>Alerts → Privacy findings</strong>.</p>
+<p><strong>Continuous checks.</strong> The <a href="files/contracts/ad-privacy.rules">Suricata pack</a> needs the full engine. The first eight signatures watch visible TLS names, each limited to one alert per source IP per hour. For fewer alerts use only SIDs 9911121–9911124. These check readable HTTP for coordinate or advertising ID patterns. They cannot inspect HTTPS.</p>
+<p>Back up active rules first. In <strong>Settings → Updates → Detection data → Suricata packet rules → Edit current rules</strong>, append chosen lines, check for duplicate SIDs, and save. Import replaces the list. Restore the original text to undo. Recheck after feed replacements. Manage external rules and logging on the external engine.</p>
+<h2 id="when-repeated-contacts-matter">When repeated contacts matter</h2>
+<p><strong>Settings → Privacy &amp; ads → Repeated ad contact</strong> defaults to off. Choose 3, 5, or 8 distinct outgoing minutes in each fixed ten-minute window. Acknowledgements can count. The first threshold crossing creates one inbox alert per device and provider per window. Restart clears counters. The monitor tracks 512 active combinations.</p>
+<p><strong>Watched services → Manage → Watch endpoint</strong> checks an exact observed domain or public IP once per device and target per clock hour. A domain wins if both match. Labels and watches share 128 slots. Save your choices before rebooting a RAM-only router.</p>
+<h2 id="sources-and-verification">Sources and verification</h2>
+<ul>
+<li>Research and identifiers — <a href="https://timsh.org/everyone-knows-your-location-part-2-try-it-yourself/">Tim Sh’s follow-up</a> · <a href="https://github.com/tim-sha256/analyse-ad-traffic/blob/main/sample_ad_domains.html">Sample domain graph</a> · <a href="https://timsh.org/tracking-myself-down-through-in-app-ads/">Tim Sh examples</a> · <a href="https://unity.com/legal/game-player-and-app-user-privacy-faq">Unity’s explanation of possible data collection</a> · <a href="https://support.appsflyer.com/marketers/docs/about-device-identifiers">AppsFlyer’s identifier guide</a>.</li>
+<li>Service roles — <a href="https://support.google.com/adsense/answer/12003870?hl=en">AdSense code</a> · <a href="https://developers.google.com/publisher-tag/guides/general-best-practices">Google Publisher Tag</a> · <a href="https://developers.google.com/tag-platform/security/guides/csp">Google Tag Manager</a> · <a href="https://developers.google.com/tag-platform/gtagjs">Google tag</a> · <a href="https://developers.google.com/app-conversion-tracking/api/request-response-specs">Google Ads</a> · <a href="https://support.google.com/admob/answer/7671795?hl=en">AdMob</a> · <a href="https://ads.tiktok.com/resources/help/article/tiktok-rudderstack-eapi-implementation-guide?lang=en">TikTok Ads</a> · <a href="https://support.appsflyer.com/partners/docs/attribution-link-specification-for-ad-networks">AppsFlyer links</a> · <a href="https://help.adjust.com/en/article/advertiser-creates-an-adjust-link">Adjust links</a> · <a href="https://dev.adjust.com/en/api/s2s-api/events/">Adjust events</a> · <a href="https://amplitude.com/docs/apis/analytics/http-v2">Amplitude events</a> · <a href="https://developers.google.com/analytics/devguides/collection/protocol/ga4/sending-events">Google Analytics measurement</a> · <a href="https://support.google.com/admanager/answer/16909369?hl=en">Google Ad Manager</a> · <a href="https://support.applovin.com/en/max/demand-partners/auction-dynamics">AppLovin MAX</a>.</li>
+<li>Catalogue checks — <a href="https://docs.google.com/spreadsheets/d/1Ukgd0gIWd9gpV6bOx2pcSHsVO6yIUqbjnlM4ewjO6Cs/edit?gid=1257088277">Gravy app sheet</a> · <a href="https://docs.google.com/spreadsheets/d/1fJbNT-kmfuWUlIpYr9sduvjZS1ggrmhydCzoDlqaMaA/">community worksheet</a> · <a href="https://support.appsflyer.com/hc/en-us/articles/210084473-Measure-view-through-engagements">AppsFlyer</a> · <a href="https://help.adjust.com/en/article/advertiser-creates-an-adjust-link">Adjust</a> · <a href="https://github.com/v2fly/domain-list-community/tree/091604b5a3d20aa5793bbb8fc92033f9c9f59208/data">V2Fly’s tagged data</a> · <a href="files/THIRD_PARTY_NOTICES.txt">notices</a> · <a href="https://github.com/StevenBlack/hosts">StevenBlack hosts snapshot</a> · <a href="https://github.com/pi-hole/pi-hole/blob/master/automated%20install/basic-install.sh">Pi-hole’s installer</a>. App lists and mixed blocklists alone cannot establish which app contacted an advertising service.</li>
+</ul>
+<p>For offline validation, run the Go tests and pass a Suricata 8 command with the Wirehound EVE stdout configuration to <code>python3 tools/check_ad_privacy.py</code>. The development script uses Scapy to build a temporary synthetic capture. It never transmits test traffic.</p><footer><a href="index.html">All guides</a><a href="#">Back to top ↑</a></footer></article></main></html>

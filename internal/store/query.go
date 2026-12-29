@@ -58,6 +58,10 @@ func trafficSource(ctx context.Context, tx *sql.Tx, f model.Filter) (string, err
 }
 
 // Classify each row once. Only explicit observations lose the port-hint suffix.
+// A peer-level service annotation can also appear on unrelated TCP records.
+// Normalize that impossible combination before building new privacy caches.
+const siteService = "CASE WHEN service='WireGuard' AND proto IS NOT 'UDP' THEN 'Unknown' ELSE service END"
+
 const protocolLayer = `CASE
  WHEN proto='UDP' AND instr(fingerprint,'QUIC SNI')>0 THEN 'QUIC'
  WHEN proto='TCP' AND instr(fingerprint,'HTTP Host')>0 THEN 'HTTP'
@@ -165,7 +169,17 @@ func (st *Store) summary(ctx context.Context, f model.Filter, inbox bool, title 
 		{title: "Domains", expr: "domain"}, {title: "Locations", expr: "country"},
 		{title: "Services", expr: "service"}, {title: "Categories", expr: "category"},
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT direction,bytes_decimal,packets_decimal,peer,domain,country,end_ns,scope || ' · ' || local_addr,"+protocolLayer+",service,category FROM "+table+where+" ORDER BY end_ns DESC", args...)
+	// The dashboard needs all usable names, including low-volume providers
+	// below the ranking cutoff. Reuse the existing grouped domain pass.
+	var privacy *overviewNames
+	if title == "" && f.Dataset != "" && f.Dataset == st.settings.ReceiverDataset {
+		privacy = &overviewNames{}
+		if ads := st.monitor.ads.Load(); ads != nil {
+			privacy.list = *ads
+		}
+		dims[3].observe = privacy.visit
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT direction,bytes_decimal,packets_decimal,peer,domain,country,end_ns,scope || ' · ' || local_addr,"+protocolLayer+",service,category,proto IS 'UDP' FROM "+table+where+" ORDER BY end_ns DESC", args...)
 	if err != nil {
 		return s, err
 	}
@@ -200,10 +214,11 @@ func (st *Store) summary(ctx context.Context, f model.Filter, inbox bool, title 
 	var size, packets big.Int
 	var bucket time.Time
 	var dir, peer, domain, country, device, proto, service, category string
+	var udp bool
 	var ns int64
 	var b, p string
 	for rows.Next() {
-		if err = rows.Scan(&dir, &b, &p, &peer, &domain, &country, &ns, &device, &proto, &service, &category); err != nil {
+		if err = rows.Scan(&dir, &b, &p, &peer, &domain, &country, &ns, &device, &proto, &service, &category, &udp); err != nil {
 			return s, err
 		}
 		s.Settled++
@@ -227,6 +242,15 @@ func (st *Store) summary(ctx context.Context, f model.Filter, inbox bool, title 
 			unresolved.Add(&unresolved, &size)
 			s.Coverage = "partial"
 			continue
+		}
+		if privacy != nil && udp && service == "WireGuard" {
+			privacy.tunnel.Add(&privacy.tunnel, &size)
+			if watchDomain(domain) != "" {
+				privacy.tunnelNamed.Add(&privacy.tunnelNamed, &size)
+				if !dims[3].overflow {
+					dims[3].excludePeer(domain, dir, &size)
+				}
+			}
 		}
 		if f.From != nil {
 			delta := time.Unix(0, ns).Sub(*f.From)
@@ -346,6 +370,9 @@ func (st *Store) summary(ctx context.Context, f model.Filter, inbox bool, title 
 	}
 	if title != "" {
 		return s, tx.Commit()
+	}
+	if privacy != nil {
+		s.AdCheck = privacy.result()
 	}
 	if err = panels(ctx, tx, &s, f, table, where, args, inbox); err != nil {
 		return s, err

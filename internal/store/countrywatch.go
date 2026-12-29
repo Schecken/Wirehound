@@ -52,6 +52,9 @@ func (w *flowWriter) watchPeer(f model.Flow, peer, dir, proto string, port *uint
 	if labels != nil {
 		country = labels.Country
 		domain = labels.Domain
+		if proto == "UDP" && labels.Service == "WireGuard" && labels.PeerWatch != "" && !labels.MixedHTTP {
+			domain = labels.PeerWatch
+		}
 	}
 	if w.endpoint.rules != nil {
 		w.watchEndpoint(f, peer, dir, proto, watchDomain(domain), port)

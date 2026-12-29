@@ -56,6 +56,11 @@ func validEndpoints(p policy.EndpointRules) bool {
 }
 func (h *server) applyEndpoints(p policy.EndpointRules) {
 	h.endpoints = p
+	// Keep stored settings visible in receive mode without enabling the
+	// direct monitor's endpoint, ad or traffic budget alerts on NetFlow.
+	if h.settings.ReceiverDataset != "" && h.settings.MonitorInterface == "" {
+		return
+	}
 	if db, ok := h.data.(interface{ SetEndpoints(policy.EndpointRules) }); ok {
 		db.SetEndpoints(p)
 	}
@@ -87,7 +92,15 @@ func (h *server) endpointRules(w http.ResponseWriter, r *http.Request, origin st
 	}
 	h.ruleLock.Lock()
 	defer h.ruleLock.Unlock()
-	tag := func() string { b, _ := json.Marshal(h.endpoints); return fmt.Sprintf("\"%x\"", sha256.Sum256(b)) }
+	private := h.authenticated(r) && !(h.lan != nil && h.lan.plain && r.TLS == nil && r.Host == h.lan.host)
+	visible := func() policy.EndpointRules {
+		p := h.endpoints
+		if !private {
+			p.AdFields = false
+		}
+		return p
+	}
+	tag := func() string { b, _ := json.Marshal(visible()); return fmt.Sprintf("\"%x\"", sha256.Sum256(b)) }
 	switch r.Method {
 	case "GET":
 	case "PUT":
@@ -101,6 +114,20 @@ func (h *server) endpointRules(w http.ResponseWriter, r *http.Request, origin st
 			fail(w, 400, "invalid", "Use public IPs or exact domains. Limit 128 entries.")
 			return
 		}
+		// Ordinary preference transfers and shared LAN viewers must not
+		// opt a monitor into inspecting request fields.
+		confirm := r.Header.Get("X-Wirehound-Ad-Fields")
+		if !private {
+			if p.AdFields || confirm != "" {
+				fail(w, 403, "privacy", "Change readable field checks in the signed-in monitor settings.")
+				return
+			}
+			p.AdFields = h.endpoints.AdFields
+		}
+		if p.AdFields != h.endpoints.AdFields && (h.settings.MonitorInterface == "" || confirm != "change") {
+			fail(w, 403, "privacy", "Change readable field checks in the signed-in monitor settings.")
+			return
+		}
 		if savePreferences(h.settings.DataDir, "endpoints.json", p) != nil {
 			fail(w, 503, "storage", "Could not save preferences.")
 			return
@@ -111,5 +138,5 @@ func (h *server) endpointRules(w http.ResponseWriter, r *http.Request, origin st
 		return
 	}
 	w.Header().Set("ETag", tag())
-	reply(w, 200, h.endpoints)
+	reply(w, 200, visible())
 }

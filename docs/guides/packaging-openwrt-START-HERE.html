@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install Wirehound on a test router · Wirehound</title><link rel="stylesheet" href="guide.css">
+<header><a href="../index.html"><img src="hound.svg" alt="" width="35"> Wirehound</a>
+<a href="index.html">Guides</a><a href="../index.html#start">Get started</a></header>
+<main><nav><a href="index.html">← All guides</a><div class="toc"><a href="#downloads">Downloads</a><a href="#guided-installation">Guided installation</a><a href="#uninstall-with-the-wizard">Uninstall with the wizard</a><a href="#manual-installation">Manual installation</a><a href="#1-choose-one-edition">1. Choose one edition</a><a href="#2-get-ready">2. Get ready</a><a href="#3-install-the-package">3. Install the package</a><a href="#4-open-the-dashboard-and-check-traffic">4. Open the dashboard and check traffic</a><a href="#5-stop-or-remove-it">5. Stop or remove it</a></div><details><summary>On this page</summary><a href="#downloads">Downloads</a><a href="#guided-installation">Guided installation</a><a href="#uninstall-with-the-wizard">Uninstall with the wizard</a><a href="#manual-installation">Manual installation</a><a href="#1-choose-one-edition">1. Choose one edition</a><a href="#2-get-ready">2. Get ready</a><a href="#3-install-the-package">3. Install the package</a><a href="#4-open-the-dashboard-and-check-traffic">4. Open the dashboard and check traffic</a><a href="#5-stop-or-remove-it">5. Stop or remove it</a></details></nav><article><h1 id="install-wirehound-on-a-test-router">Install Wirehound on a test router</h1>
+<p>Wirehound adds a dashboard to your existing firmware. <strong>Never upload a package to Firmware Upgrade or Restore.</strong> Use a spare router. Keep your main gateway running.</p>
+<h2 id="downloads">Downloads</h2>
+<p><strong><a href="../releases/router-setup/Wirehound-Setup">Download Wirehound Setup for Linux x86-64</a></strong> · <a href="../releases/router-setup/SHA256SUMS">Check file hashes</a> · <a href="#manual-installation">Manual packages</a></p>
+<p>Get <strong>one file</strong> for installation and removal. Choose <strong>Raw</strong> if you see a preview. Run <code>sha256sum Wirehound-Setup</code> in the download folder. Compare the result with a trusted copy of the checksums before running Setup. There’s no public package feed.</p>
+<p><a href="../releases/router-setup/THIRD_PARTY_NOTICES.txt">Third-party notices</a></p>
+<h2 id="guided-installation">Guided installation</h2>
+<p>You need a Linux x86-64 computer with OpenSSH and a compatible <strong>opkg</strong> router. This download covers the two <a href="#manual-installation">listed architectures</a>. Use the <a href="packaging-openwrt-lab-INSTALL.html">APK lab instructions</a> for apk instead.</p>
+<h3 id="1-open-the-wizard">1. Open the wizard</h3>
+<p>Connect by Ethernet and keep the router’s existing internet connection. Open a terminal in the download folder.</p>
+<pre><code class="language-sh">chmod u+x Wirehound-Setup
+./Wirehound-Setup
+</code></pre>
+<p>Keep the terminal open. If the browser doesn’t open, paste the full private link into it. Don’t share the link.</p>
+<h3 id="2-check-your-router">2. Check your router</h3>
+<p>Enter the router’s main LAN address and select <strong>Check router</strong>. Setup identifies the edition.</p>
+<p><a href="files/docs/showcase/setup-connect.png" title="Open full-size screenshot"><img alt="Wirehound Setup with the router address and Check router button" loading="lazy" src="files/docs/showcase/setup-connect.png"/></a></p>
+<p>Verify the SSH host key before accepting it. Stop on an unexpected change. Enter the router’s SSH password only in the terminal if prompted.</p>
+<h3 id="3-review-and-install">3. Review and install</h3>
+<p>Check the model, firmware, and edition. If a check fails, follow the message and check again. <strong>Already installed</strong> means you can skip to the last screen below.</p>
+<p><a href="files/docs/showcase/setup-review.png" title="Open full-size screenshot"><img alt="Standard OpenWrt review showing compatibility, storage, memory, and Back up and install" loading="lazy" src="files/docs/showcase/setup-review.png"/></a></p>
+<p>Select <strong>Back up and install</strong> once. Stay connected. Setup verifies a settings backup in your home folder. Keep it private. It may contain passwords and excludes firmware and traffic history. If interrupted, check the router again before retrying.</p>
+<h3 id="4-start-monitoring">4. Start monitoring</h3>
+<p>Keep the backup at the location shown. Sign in to the router’s usual administration page over HTTPS and refresh it.</p>
+<ul>
+<li><strong>GL.iNet</strong> — Open <strong>Applications → Wirehound</strong>. Turn on <strong>Monitor the main LAN</strong>, choose <strong>Password · HTTPS</strong>, set a unique Wirehound password, and select <strong>Apply</strong>.</li>
+<li><strong>Standard OpenWrt</strong> — Open <strong>Services → Wirehound</strong> in LuCI. Follow the setup steps, select <strong>Main LAN</strong>, choose your storage and access settings, and select <strong>Start monitoring</strong>.</li>
+</ul>
+<p><a href="files/docs/showcase/setup-finish.png" title="Open full-size screenshot"><img alt="GL.iNet installation complete with a sample backup location and instructions for turning on monitoring" loading="lazy" src="files/docs/showcase/setup-finish.png"/></a></p>
+<h3 id="already-installed">Already installed?</h3>
+<p>For a running password-protected dashboard, choose <strong>Open dashboard</strong> and verify its certificate fingerprint against the router panel before signing in. Otherwise, use the panel above.</p>
+<p><a href="files/docs/showcase/setup-existing.png" title="Open full-size screenshot"><img alt="Existing GL.iNet installation with the Open dashboard button" loading="lazy" src="files/docs/showcase/setup-existing.png"/></a></p>
+<p>Download a file through the router and check that your device’s traffic increases. The default RAM history clears on reboot. When finished, press <strong>Ctrl+C</strong> in the terminal to close Setup. Monitoring continues on the router.</p>
+<h2 id="uninstall-with-the-wizard">Uninstall with the wizard</h2>
+<ol>
+<li>Run the same installer and select <strong>Check router</strong>. On <strong>Already installed</strong>, select <strong>Uninstall Wirehound</strong>.</li>
+<li>Check the router address and edition. Close any other router settings pages. <strong>Cancel</strong> returns to the dashboard link without changing the router.</li>
+<li>Choose <strong>Back up and uninstall</strong>. Wait for <strong>Wirehound uninstalled</strong> and keep the backup folder private. It contains the router settings archive and a separate copy of Wirehound settings.</li>
+</ol>
+<p><a href="files/docs/showcase/setup-uninstall.png" title="Open full-size screenshot"><img alt="Uninstall confirmation with the router, edition, Cancel, and Back up and uninstall" loading="lazy" src="files/docs/showcase/setup-uninstall.png"/></a></p>
+<p>Recording stops and settings remain disabled. History stays on the router, outside the backup. Save RAM history before rebooting. Retained settings block a fresh wizard install. Review them before reinstalling manually. Managed lab users must use their <a href="packaging-openwrt-lab-INSTALL.html">original installer</a>.</p>
+<h2 id="manual-installation">Manual installation</h2>
+<p>Match the exact architecture from <code>opkg print-architecture</code> and the installed firmware. Choose <strong>one</strong> edition. GL.iNet SDK4 in Router mode uses one plug-in. Stock OpenWrt with LuCI needs both files, even on GL.iNet hardware.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Firmware</th>
+<th>Exact architecture</th>
+<th>Manual packages</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GL.iNet</td>
+<td><code>aarch64_cortex-a53_neon-vfpv4</code></td>
+<td><a href="../releases/router-setup/aarch64_cortex-a53_neon-vfpv4/gl/wirehound-gl_1.0.0-7_aarch64_cortex-a53_neon-vfpv4.ipk">GL.iNet plug-in</a></td>
+</tr>
+<tr>
+<td>Standard OpenWrt</td>
+<td><code>aarch64_cortex-a53_neon-vfpv4</code></td>
+<td><a href="../releases/router-setup/aarch64_cortex-a53_neon-vfpv4/stock/wirehound_1.0.0-14_aarch64_cortex-a53_neon-vfpv4.ipk">Wirehound</a> + <a href="../releases/router-setup/aarch64_cortex-a53_neon-vfpv4/stock/luci-app-wirehound_1.0.0-14_all.ipk">LuCI controls</a></td>
+</tr>
+<tr>
+<td>GL.iNet</td>
+<td><code>x86_64</code></td>
+<td><a href="../releases/router-setup/x86_64/gl/wirehound-gl_1.0.0-7_x86_64.ipk">GL.iNet plug-in</a></td>
+</tr>
+<tr>
+<td>Standard OpenWrt</td>
+<td><code>x86_64</code></td>
+<td><a href="../releases/router-setup/x86_64/stock/wirehound_1.0.0-14_x86_64.ipk">Wirehound</a> + <a href="../releases/router-setup/x86_64/stock/luci-app-wirehound_1.0.0-14_all.ipk">LuCI controls</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>Verify the files against <a href="../releases/router-setup/SHA256SUMS">SHA256SUMS</a>. For APK-based lab routers, see the <a href="packaging-openwrt-lab-INSTALL.html">lab installation guide</a>.</p>
+<p><a href="packaging-openwrt-wizard-README.html">Build and test the desktop wizard</a>.</p>
+<h2 id="1-choose-one-edition">1. Choose one edition</h2>
+<p>Check <a href="packaging-openwrt-glinet-README.html">GL.iNet hardware notes</a> or <a href="packaging-openwrt-README.html">stock OpenWrt requirements</a>. If no row matches, stop. Never force an architecture or dependency mismatch.</p>
+<h2 id="2-get-ready">2. Get ready</h2>
+<ol>
+<li>Use Ethernet. Make sure traffic passes through this router, including when it uses a Wi-Fi uplink.</li>
+<li>Back up settings to your computer. In LuCI, select <strong>System → Backup / Flash Firmware → Generate archive</strong>. On GL.iNet, follow the <a href="https://docs.gl-inet.com/router/en/4/tutorials/how_to_upgrade_downgrade_router/">settings backup instructions</a>. Protect the archive and save history separately.</li>
+<li>Check <code>ubus call system board</code>, <code>df -h /overlay /tmp</code>, and <code>free</code>. Allow space for installation, temporary files, and future updates. Stop if space is low.</li>
+<li>For SSH commands below, use a <strong>fresh installation</strong>. Open a terminal in the verified package folder, substitute the main LAN address for <code>ROUTER</code>, verify its SSH key, and stop on any error.</li>
+</ol>
+<h2 id="3-install-the-package">3. Install the package</h2>
+<h3 id="glinet">GL.iNet</h3>
+<p>In <a href="https://docs.gl-inet.com/router/en/4/interface_guide/plugins/">Applications → Plug-ins</a>, install <code>wirehound-gl</code> from a trusted catalogue or select its verified IPK if local uploads are supported. <a href="packaging-openwrt-glinet-INSTALL.html">Private update files</a> require an existing signed installation.</p>
+<p>If neither option appears, save the verified IPK as <code>wirehound.ipk</code> and use SSH.</p>
+<pre><code class="language-sh">ssh root@ROUTER 'test ! -e /etc/config/wirehound &amp;&amp; mkdir -m 700 /tmp/wh-install'
+scp -O wirehound.ipk root@ROUTER:/tmp/wh-install/
+ssh root@ROUTER 'cd /tmp/wh-install &amp;&amp; sha256sum wirehound.ipk'
+</code></pre>
+<p>Compare the displayed SHA-256 digest with the original supplied by your trusted builder. Only if they match, run the installation command.</p>
+<pre><code class="language-sh">ssh root@ROUTER 'cd /tmp/wh-install &amp;&amp; opkg install ./wirehound.ipk &amp;&amp; rm ./wirehound.ipk'
+</code></pre>
+<p>Refresh the GL.iNet Admin Panel over HTTPS. Under <strong>Applications → Wirehound</strong>, enable <strong>Monitor the main LAN</strong> and keep port <strong>8787</strong>.</p>
+<ul>
+<li><strong>Password · HTTPS</strong> — Enter a unique password twice (at least 12 characters), select <strong>Apply</strong>, then <strong>Open dashboard</strong>. Before signing in, compare the certificate SHA-256 fingerprint against the panel. Stop on a mismatch. Recheck after each restart.</li>
+<li><strong>Router only</strong> — Select <strong>Apply</strong> and use the tunnel in step 4.</li>
+</ul>
+<p>If the menu is missing, check the <a href="packaging-openwrt-glinet-README.html">panel requirements</a> before continuing.</p>
+<p>For a fresh SSH installation with a missing menu, you can start the same monitor from your computer.</p>
+<pre><code class="language-sh">ssh root@ROUTER '/usr/libexec/wirehound-panel apply 1 loopback 8787'
+</code></pre>
+<p>Check that the reply begins with <code>1 1 loopback 8787</code> and ends in <code>ok</code>. The first two numbers mean enabled and running. If the command reports <code>restored</code>, the old settings were put back. Check free space and port availability before trying again.</p>
+<h3 id="standard-openwrt">Standard OpenWrt</h3>
+<p>Save the matching opkg pair as <code>wirehound.ipk</code> and <code>luci-app-wirehound.ipk</code>.</p>
+<pre><code class="language-sh">ssh root@ROUTER 'test ! -e /etc/config/wirehound &amp;&amp; mkdir -m 700 /tmp/wh-install'
+scp -O wirehound.ipk luci-app-wirehound.ipk root@ROUTER:/tmp/wh-install/
+ssh root@ROUTER 'cd /tmp/wh-install &amp;&amp; sha256sum *.ipk'
+</code></pre>
+<p>Compare both checksums with the values from the trusted builder. If both match, run</p>
+<pre><code class="language-sh">ssh root@ROUTER 'cd /tmp/wh-install &amp;&amp; opkg install ./wirehound.ipk ./luci-app-wirehound.ipk &amp;&amp; rm ./wirehound.ipk ./luci-app-wirehound.ipk'
+</code></pre>
+<p>Refresh LuCI. Open <strong>Services → Wirehound</strong>. Choose <strong>Main LAN</strong>, <strong>Router RAM</strong>, <strong>Router only · SSH tunnel</strong>, and port <strong>8787</strong>. Select <strong>Start monitoring</strong>.</p>
+<h2 id="4-open-the-dashboard-and-check-traffic">4. Open the dashboard and check traffic</h2>
+<p><strong>For Router only access</strong>, replace <code>ROUTER</code> on your computer and open the private connection.</p>
+<pre><code class="language-sh">ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:8787:127.0.0.1:8787 root@ROUTER
+</code></pre>
+<p>In that SSH window, run <code>cat /tmp/wirehound-run/access</code>. Keep the code private. Leave the window open and sign in at <a href="http://127.0.0.1:8787/">http://127.0.0.1:8787/</a>. If port 8787 is busy, select a free port in Wirehound and use that same number in both places in the tunnel and in the browser address.</p>
+<p><strong>Traffic check.</strong> Download a known file on the connected computer. Check that your device appears and downloaded bytes increase. If the dashboard opens but traffic is missing, check that the computer uses this router and review <strong>Settings → Monitoring → Traffic visibility</strong>. Network acceleration can hide traffic. A working dashboard alone does not prove complete accounting.</p>
+<p>The default Lite profile keeps history in RAM and summarises traffic in five-minute intervals. Detailed privacy incidents require one-minute history. An unavailable report does not mean no tracking occurred. For longer retention, check whether your build supports <a href="packaging-openwrt-glinet-README.html">USB storage</a> before changing settings.</p>
+<h2 id="5-stop-or-remove-it">5. Stop or remove it</h2>
+<p>Closing SSH ends tunnel access. Monitoring continues until you disable it and apply the change in the router panel. For the SSH shortcut above, run <code>ssh root@ROUTER '/usr/libexec/wirehound-panel apply 0 loopback 8787'</code>. Check internet access.</p>
+<p>To uninstall on GL.iNet, remove <strong>wirehound-gl</strong> under <strong>Applications → Plug-ins</strong>. On stock OpenWrt, remove <strong>luci-app-wirehound</strong> before <strong>wirehound</strong> using the <a href="packaging-openwrt-README.html#stop-restore-or-remove">manual removal steps</a> for opkg or the <a href="packaging-openwrt-lab-INSTALL.html">managed installer</a> for managed builds. Settings and saved history can remain. Keep your backup until you have checked routing and sign-in.</p><footer><a href="index.html">All guides</a><a href="#">Back to top ↑</a></footer></article></main></html>

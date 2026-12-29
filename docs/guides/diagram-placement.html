@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Running the dashboard away from the gateway · Wirehound</title><link rel="stylesheet" href="guide.css">
+<header><a href="../index.html"><img src="hound.svg" alt="" width="35"> Wirehound</a>
+<a href="index.html">Guides</a><a href="../index.html#start">Get started</a></header>
+<main><nav><a href="index.html">← All guides</a><div class="toc"><a href="#compare-before-moving">Compare before moving</a><a href="#candidate-layouts">Candidate layouts</a></div><details><summary>On this page</summary><a href="#compare-before-moving">Compare before moving</a><a href="#candidate-layouts">Candidate layouts</a></details></nav><article><h1 id="running-the-dashboard-away-from-the-gateway">Running the dashboard away from the gateway</h1>
+<p>Opening the dashboard elsewhere still uses the collector’s CPU and disk. <strong>Pause</strong> stops browser polling while capture continues.</p>
+<h2 id="compare-before-moving">Compare before moving</h2>
+<p>Compare equal periods with the dashboard closed, paused, then refreshing every 10 and 30 seconds. Keep traffic and settings similar. Repeat with a second viewer. Watch CPU, memory, swap, disk latency, missed frames, and LAN and WAN latency. Avoid speed tests during the comparison.</p>
+<p><a href="files/docs/showcase/guide/refresh.png" title="Open full-size screenshot"><img alt="Refresh rate menu with 30 seconds selected" loading="lazy" src="files/docs/showcase/guide/refresh.png"/></a></p>
+<p><em>Open the clock control and compare 10 seconds with 30 seconds on the same dashboard.</em></p>
+<h2 id="candidate-layouts">Candidate layouts</h2>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Placement</th>
+<th>Trade-off</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Gateway</td>
+<td>Simplest packet visibility. Start here if resources allow.</td>
+</tr>
+<tr>
+<td>FreeBSD amd64 VM</td>
+<td>Use separate management and receive interfaces. Mirror both LAN directions. Joining a bridge alone is insufficient. Start a trial with 2 vCPUs, 2 GiB RAM, and 32 GiB disk. Verify synthetic traffic before mirroring live data. Keep the VM outside the forwarding path.</td>
+</tr>
+<tr>
+<td>Linux VM</td>
+<td>Receive NetFlow v9. Flow records lack packet evidence for names, fingerprints, and Suricata. A remote dashboard cannot query live gateway SQLite directly.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Keep SQLite on local disk. Use separate datasets to check direction, duplicates, service labels, load, and drops. Preserve the original installation. To revert, stop the trial collector, remove its feed, and restore the previous service state.</p><footer><a href="index.html">All guides</a><a href="#">Back to top ↑</a></footer></article></main></html>

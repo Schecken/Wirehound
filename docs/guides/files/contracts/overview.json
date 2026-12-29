@@ -1,0 +1,10 @@
+{
+  "dataset": "demo",
+  "basis": "ip",
+  "coverage": "complete",
+  "upload_bytes": "1500",
+  "download_bytes": "4000",
+  "total_bytes": "5500",
+  "unknown_domain_bytes": "5500",
+  "unlocated_bytes": "5500"
+}

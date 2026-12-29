@@ -19,8 +19,10 @@ start_service() {
     case "$iface" in *[!a-zA-Z0-9_.-]*) return 1;; esac
     port=8787
     inspect=1
+    storage=
+    data=/var/db/wirehound
     if [ -f /usr/local/etc/wirehound.options ]; then
-        read -r port inspect more </usr/local/etc/wirehound.options
+        read -r port inspect storage more </usr/local/etc/wirehound.options
         [ -z "$more" ] || return 1
     fi
     case "$port" in ''|0*|*[!0-9]*|??????*) return 1;; esac
@@ -30,6 +32,25 @@ start_service() {
         2) set -- --apps-only --plugin-dir /usr/local/share/wirehound/plugins ;;
         1) set -- --plugin-dir /usr/local/share/wirehound/plugins ;;
         0) set -- ;;
+        *) return 1 ;;
+    esac
+    case "$storage" in
+        '') ;;
+        geli)
+            # The root-owned mount must be verified before creating anything.
+            # The child checks its own data directory again after dropping privileges.
+            # Require the selected mount even if the parent disk also uses GELI.
+            mount -p | awk '$2=="/mnt/wirehound" && $3=="ufs" && $4 ~ /(^|,)rw(,|$)/ {ok=1} END {exit !ok}' || {
+                echo "Unlock and mount the GELI volume at /mnt/wirehound first." >&2
+                return 1
+            }
+            "$binary" doctor --require-encrypted-storage --data-dir /mnt/wirehound >/dev/null || return 1
+            data=/mnt/wirehound/data
+            if [ ! -e "$data" ] && [ ! -L "$data" ]; then
+                install -d -o wirehound -g "$(id -g wirehound)" -m 700 "$data" || return 1
+            fi
+            set -- "$@" --require-encrypted-storage
+            ;;
         *) return 1 ;;
     esac
     install -d -o root -g wheel -m 700 "$run"
@@ -68,7 +89,7 @@ start_service() {
     /usr/sbin/daemon -f -P "$pidfile" -o "$run/access.txt" "$binary" monitor \
         "$@" --listen "127.0.0.1:$port" --interface "$iface" --uid "$(id -u wirehound)" --gid "$(id -g wirehound)" \
         --local-cidr "$prefix" --dataset live --scope lan \
-        --data-dir /var/db/wirehound --config /usr/local/etc/wirehound-heavy.toml
+        --data-dir "$data" --config /usr/local/etc/wirehound-heavy.toml
     for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
         sleep 1
         running || break

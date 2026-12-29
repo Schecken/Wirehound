@@ -1,3 +1,14 @@
+// Role is local to the monitored endpoint. Missing evidence is normal
+// when recording starts in the middle of an established tunnel.
+window.whVPNRole=function(role){
+  switch(role){
+  case 'server':return 'Likely VPN server';
+  case 'client':return 'Likely VPN client';
+  case 'mixed':return 'Mixed handshake directions';
+  default:return 'VPN role unknown';
+  }
+};
+
 // Only request a topology when the operator opens the board. No external
 // artwork, persistent endpoint history or active LAN discovery.
 (() => {
@@ -45,8 +56,9 @@
   let lastScroll=-1000;
   const scrolling=()=>!!drag||!!press||$('picker').open||(innerWidth<=960 && performance.now()-lastScroll<600);
   window.addEventListener('scroll',()=>{lastScroll=performance.now();},{passive:true,capture:true});
-  const flowPage=()=>location.hash==='#flows'||location.hash.startsWith('#flows?');
-  const visible=()=>flowPage()||['','#flows','#overview','#local','#analytics','#global','#usage','#Trend','#Devices','#Peers','#Locations','#Services','#Protocols','#Domains','#Categories'].includes(location.hash);
+  const pageHash=()=>window.whSettings?.backgroundHash()??location.hash;
+  const flowPage=()=>pageHash()==='#flows'||pageHash().startsWith('#flows?');
+  const visible=()=>flowPage()||['','#flows','#overview','#local','#analytics','#global','#usage','#Trend','#Devices','#Peers','#Locations','#Services','#Protocols','#Domains','#Categories'].includes(pageHash());
   const key=(scope,ip)=>JSON.stringify([scope,ip]);
   const stamp=window.whTime.stamp;
   const amount=n=>BigInt(n).toLocaleString('en')+' B';
@@ -75,7 +87,7 @@
     function open(){
       cancelPress();
       if(!node.device?.IconKey||$('picker').open)return;
-      edit(node.device).click();
+      openEditor(node.device);
     }
     node.addEventListener('contextmenu',e=>{
       if(!node.device?.IconKey)return;
@@ -102,7 +114,10 @@
   },{passive:true});
   for(const evt of ['pointerup','pointercancel','scroll','blur'])window.addEventListener(evt,cancelPress,true);
   function labelHost(h){
-    if(!Object.hasOwn(h,'detected'))h.detected=h.Name;
+    if(!Object.hasOwn(h,'detected')){
+      h.detected=h.Name;
+      h.autoIcon=h.Manual?'':h.Icon;
+    }
     h.Name=h.detected;
     const id=h.IconKey,legacy=h.LegacyKey;
     if(shared){
@@ -124,14 +139,14 @@
       }
       const override=appearances[nameKey(h)];
       h.Name=override?.name||h.Alias||h.Name;
-      if(override?.icon){h.Icon=override.icon;h.Manual=true;h.Evidence='Shared diagram · manual icon';}
+      if(override?.icon){h.Icon=override.icon;h.Manual=true;}
       return;
     }
     if(!board.dataset.token){
       try{
         const icon=localStorage.getItem(localIconKey(h));
         if(icon&&Object.hasOwn(art,icon)){
-          h.Icon=icon;h.Manual=true;h.Evidence='This browser · manual icon';
+          h.Icon=icon;h.Manual=true;
         }
       }catch{}
     }
@@ -143,91 +158,145 @@
     const b=el('button','Edit device','lan-edit');
     b.dataset.key='edit'+h.IconKey;
     b.setAttribute('aria-label','Edit device '+(h.Name||h.Address));
-    b.onclick=()=>{
-      const picker=$('picker'),choices=$('choices'),output=picker.querySelector('output');
-      $('picker-title').textContent='Edit '+(h.Name||h.Address);
-      picker.querySelector('p').textContent='Saved for '+h.Address+' on '+h.Scope+'. Reset if the address changes hands.';
-      const common=shared||!!board.dataset.token,input=$('name');
-      picker.querySelector('p').append(common?' Shared with LAN viewers.':' Only in this browser.');
-      input.value=common?(appearances[nameKey(h)]?.name||h.Alias||''):'';
-      try{if(!common)input.value=localStorage.getItem(localKey(h))||'';}catch{}
-      input.placeholder=h.detected||h.Address;
-      const find=$('hostname');
-      const ask=$('ask');
-      ask.hidden=true;
-      find.disabled=false;
-      find.onclick=async()=>{
-        ask.hidden=true;
-        find.disabled=true;output.textContent='Checking local names…';
-        try{
-          let name=known(h.detected||'');
-          if(!name&&shared){
-            const r=await fetch('/api/v1/hostname?key='+encodeURIComponent(h.IconKey),{headers:{'X-Wirehound-Lookup':'PTR'},cache:'no-store'});
-            if(r.ok)name=await r.text();
-          }
-          if(!name)throw Error();
-          if(!picker.open||input.placeholder!==(h.detected||h.Address))return;
-          input.value=name;output.textContent='Review the name, then choose Save device.';
-        }catch{
-          if(!picker.open||input.placeholder!==(h.detected||h.Address))return;
-          ask.hidden=!shared;
-          output.textContent=h.Evidence?.includes('PlayStation')?'Possible PlayStation · No hostname found.':'No saved or local DNS name. A sleeping device may not respond.';
-        }
-        finally{find.disabled=false;}
-      };
-      ask.onclick=async()=>{
-        ask.disabled=true;output.textContent='Asking '+h.Address+'…';
-        try{
-          const r=await fetch('/api/v1/hostname?key='+encodeURIComponent(h.IconKey),{headers:{'X-Wirehound-Lookup':'mDNS'},cache:'no-store'});
-          if(ask.onclick!==handler||!picker.open)return;
-          if(!r.ok){output.textContent=r.status===429?'Wait two seconds and try again.':'No reply. Check that the device is awake and supports local discovery.';return;}
-          input.value=await r.text();output.textContent='Reported by device · Review before saving.';
-        }catch{output.textContent='Could not reach Wirehound.';}
-        finally{ask.disabled=false;}
-      };
-      const handler=ask.onclick;
-      let icon;
-      $('alias').onsubmit=async e=>{
-        e.preventDefault();
-        const name=input.value.trim();
-        if(new TextEncoder().encode(name).length>128){output.textContent='Please shorten the name.';return;}
-        try{
-          if(shared)await saveAppearance(h,name,icon);
-          else if(board.dataset.token){
-            const response=await fetch('/api/v1/device-name',{method:'POST',headers:{'X-Wirehound-CSRF':board.dataset.token},body:new URLSearchParams({key:nameKey(h),name})});
-            if(!response.ok)throw Error();
-            if(icon!==undefined){
-              const r=await fetch('/api/v1/device-icon',{method:'POST',headers:{'X-Wirehound-CSRF':board.dataset.token},body:new URLSearchParams({key:h.IconKey,icon})});
-              if(!r.ok)throw Error();
-            }
-          }else{
-            if(name)localStorage.setItem(localKey(h),name);else localStorage.removeItem(localKey(h));
-            if(icon==='auto')localStorage.removeItem(localIconKey(h));
-            else if(icon)localStorage.setItem(localIconKey(h),icon);
-          }
-          picker.close();change(()=>{});
-        }catch{output.textContent='Could not save this name. Check storage or reload.';}
-      };
-      $('reset-name').onclick=()=>{input.value='';$('alias').requestSubmit();};
-      output.textContent='';
-      choices.replaceChildren();
-      choices.hidden=false;
-      for(const k of ['auto',...Object.keys(art).filter(k=>!['remote','tunnel','globe'].includes(k))]){
-        const button=el('button');
-        button.dataset.icon=k;
-        button.setAttribute('aria-pressed',String(k===(h.Manual?h.Icon:'auto')));
-        button.append(sprite(k),el('span',nameOf(k)));
-        button.onclick=()=>{
-          icon=k;
-          for(const option of choices.children)option.setAttribute('aria-pressed',String(option===button));
-          output.textContent='Selected '+nameOf(k)+' · Save device to apply.';
-        };
-        choices.append(button);
-      }
-      picker.showModal();
-      choices.querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest'});
-    };
+    b.onclick=()=>openEditor(h);
     return b;
+  }
+  function openEditor(h){
+    const picker=$('picker'),choices=$('choices'),output=picker.querySelector('output');
+    if(picker.open)return;
+    const common=shared||!!board.dataset.token,input=$('name');
+    const observed=known(h.detected||'');
+    $('picker-title').textContent='Edit '+(h.Name||'device');
+    $('address').textContent=h.Address+' · '+h.Scope;
+    $('save-scope').textContent=(common?'Shared with LAN viewers.':'Only in this browser.')+' Reset the label if the address changes hands.';
+    $('observed').textContent=observed?'Diagram name · '+observed:'No name observed';
+    $('evidence').textContent=h.Evidence;
+    input.value=common?(appearances[nameKey(h)]?.name||h.Alias||''):'';
+    try{if(!common)input.value=localStorage.getItem(localKey(h))||'';}catch{}
+    input.placeholder=observed||'Enter a name';
+    const find=$('hostname'),hint=$('lookup-hint'),submit=$('alias').querySelector('[type=submit]');
+    const fits=name=>[...name].length<=48&&new TextEncoder().encode(name).length<=128;
+    const usable=name=>name&&fits(name)&&!/[^\p{L}\p{M}\p{N}\p{P}\p{S} ]/u.test(name);
+    const live=shared&&data.Live;
+    const manufacturer=known(h.Manufacturer||'');
+    find.hidden=!(live||usable(observed)||usable(manufacturer));
+    hint.hidden=!live||!!usable(observed);
+    if(hint.hidden)find.removeAttribute('aria-describedby');
+    else find.setAttribute('aria-describedby',hint.id);
+    $('reset-name').hidden=!input.value;
+    let lookup,filled='';
+    function cancelLookup(){
+      lookup?.abort();
+      lookup=null;
+      find.disabled=false;
+      find.textContent='Find name';
+    }
+    picker.onclose=cancelLookup;
+    cancelLookup();
+    input.oninput=()=>{cancelLookup();filled='';output.textContent='';};
+    function suggest(name,source){
+      // A saved label or an operator's draft always takes priority.
+      if(input.value&&input.value!==filled){
+        output.textContent=source+' · '+(input.value===name?'Matches your name.':name+' · Your label is unchanged.');
+        return;
+      }
+      input.value=name;
+      filled=name;
+      output.textContent=source+' · Review before saving.';
+    }
+    find.onclick=async()=>{
+      if(lookup||submit.disabled)return;
+      if(usable(observed)){suggest(observed,'Diagram name');return;}
+      const job=lookup=new AbortController();
+      // Use one request chain per editor. A late miss must not start a
+      // direct query for a device the operator has already left.
+      const current=()=>picker.open&&picker.onclose===cancelLookup&&lookup===job;
+      find.disabled=true;
+      find.textContent='Finding…';
+      try{
+        if(live){
+          for(const method of ['PTR','mDNS']){
+            const direct=method==='mDNS';
+            output.textContent=direct?'Asking this device…':'Checking local DNS…';
+            const r=await fetch('/api/v1/hostname?key='+encodeURIComponent(h.IconKey),{
+              headers:{'X-Wirehound-Lookup':method},cache:'no-store',redirect:'error',signal:job.signal
+            });
+            if(!current())return;
+            if(r.ok){
+              const name=known((await r.text()).trim());
+              if(!current())return;
+              if(usable(name)){suggest(name,direct?'Reported by device':'Local DNS');return;}
+            }else if(r.status===429){
+              output.textContent='Lookup busy. Wait two seconds and retry.';return;
+            }else if(r.status===409){
+              output.textContent='Refresh the live diagram and select a private IPv4 device.';return;
+            }else if(r.status===403&&direct){
+              output.textContent='Direct requests are limited to devices on a monitored LAN.';return;
+            }else if(r.status!==404&&!(r.status===503&&!direct)){
+              output.textContent='Lookup unavailable. Reload Wirehound and retry.';return;
+            }
+          }
+        }
+        if(usable(manufacturer))suggest(manufacturer,'Manufacturer only');
+        else output.textContent='No name found. You can enter one.';
+      }catch{
+        if(current())output.textContent='Could not reach Wirehound. Check the connection and retry.';
+      }finally{if(current())cancelLookup();}
+    };
+    let icon;
+    submit.disabled=false;
+    $('alias').onsubmit=async e=>{
+      e.preventDefault();
+      if(submit.disabled)return;
+      cancelLookup();
+      const name=input.value.trim();
+      if(!fits(name)){output.textContent='Please shorten the name.';return;}
+      submit.disabled=true;
+      try{
+        if(shared)await saveAppearance(h,name,icon);
+        else if(board.dataset.token){
+          const response=await fetch('/api/v1/device-name',{method:'POST',headers:{'X-Wirehound-CSRF':board.dataset.token},body:new URLSearchParams({key:nameKey(h),name})});
+          if(!response.ok)throw Error();
+          if(icon!==undefined){
+            const r=await fetch('/api/v1/device-icon',{method:'POST',headers:{'X-Wirehound-CSRF':board.dataset.token},body:new URLSearchParams({key:h.IconKey,icon})});
+            if(!r.ok)throw Error();
+          }
+        }else{
+          if(name)localStorage.setItem(localKey(h),name);else localStorage.removeItem(localKey(h));
+          if(icon==='auto')localStorage.removeItem(localIconKey(h));
+          else if(icon)localStorage.setItem(localIconKey(h),icon);
+        }
+        if(picker.onclose===cancelLookup){picker.close();change(()=>{});}
+      }catch(error){
+        if(picker.onclose===cancelLookup)output.textContent=shared?error.message:'Could not save. Check storage or reload.';
+      }finally{if(picker.onclose===cancelLookup)submit.disabled=false;}
+    };
+    $('reset-name').onclick=()=>{
+      if(submit.disabled)return;
+      input.value='';
+      icon=undefined;
+      preview(h.Manual?h.Icon:'auto');
+      $('alias').requestSubmit();
+    };
+    output.textContent='';
+    choices.replaceChildren();
+    function preview(k){
+      $('icon-preview').replaceChildren(sprite(k==='auto'?h.autoIcon:k));
+      $('selection').textContent=k==='auto'&&h.autoIcon?'Automatic · '+nameOf(h.autoIcon):nameOf(k);
+      for(const option of choices.children)option.setAttribute('aria-pressed',String(option.dataset.icon===k));
+    }
+    for(const k of ['auto',...Object.keys(art).filter(k=>!['remote','tunnel','globe'].includes(k))]){
+      const button=el('button');
+      button.dataset.icon=k;
+      button.append(sprite(k==='auto'?h.autoIcon:k),el('span',nameOf(k)));
+      button.onclick=()=>{icon=k;preview(k);};
+      choices.append(button);
+    }
+    preview(h.Manual?h.Icon:'auto');
+    picker.showModal();
+    const selected=choices.querySelector('[aria-pressed=true]');
+    if(selected)choices.scrollTop=selected.offsetTop;
+    picker.scrollTop=0;
   }
   $('close').onclick=()=>$('picker').close();
   function switchLayout(next){
@@ -415,7 +484,7 @@
       const grid=el('div',null,'lan-tiles');
       grid.append(...data.Hosts.filter(h=>!isGuest(h)).map(tile));
       const visitors=data.Hosts.filter(isGuest);
-      if(visitors.length)grid.append(el('h3','Guest · '+board.dataset.guest,'guest-label'),...visitors.map(tile));
+      if(visitors.length)grid.append(el('h3',subnetLabel(board.dataset.guest)+' · '+board.dataset.guest,'guest-label'),...visitors.map(tile));
       if(!data.Hosts.length) grid.append(el('p','No devices in this time range.'));
       box.replaceChildren(grid);
       for(const [text,delta] of [['Previous 64',-64],['Next 64',64]]){
@@ -458,10 +527,12 @@
       const socket=socketName(t),id=socketID(t);
       const select=()=>choosePair({...t,Internal:false,tunnelID:id});
       const b=el('button');b.type='button';b.dataset.key='wireguard-'+id;
-      b.append(el('strong',socket),el('span','→ '+name));
+      const localRole=window.whVPNRole(t.Role);
+      b.append(el('strong',name),el('span',localRole),el('small','Peer · '+socket));
       b.onclick=select;items.append(b);
-      const n=card('tunnel','Remote host',t.Address,'UDP '+t.Port,true,peer&&peer.tunnelID===id,select,'vpn-'+id);
-      n.title=socket+' → Internet → Gateway → '+name;
+      const remote=t.Role==='server'?'Likely client':t.Role==='client'?'Likely server':'Remote host';
+      const n=card('tunnel',remote,t.Address,'UDP '+t.Port,true,peer&&peer.tunnelID===id,select,'vpn-'+id);
+      n.title=socket+' ↔ '+name+' · '+localRole;
       n.route=t;n.classList.add('vpn-client');nodes.push(n);
     }
     const remaining=Math.min(...sessions.map(t=>Date.parse(t.Until)))-Date.parse(data.AsOf)-(performance.now()-received);
@@ -507,8 +578,8 @@
     const u=data.Usage;
     const tools=el('div',null,'explore-tools');
     const search=el('input');
-    search.type='search';search.placeholder='Search apps, sites or IPs';search.maxLength=100;
-    search.setAttribute('aria-label','Search apps, sites or IPs');
+    search.type='search';search.placeholder='Search apps, sites, or IPs';search.maxLength=100;
+    search.setAttribute('aria-label','Search apps, sites, or IPs');
     search.dataset.key='explore-search';search.value=exploreTerm;
     tools.append(search);
     const totals=el('div',null,'explore-total');
@@ -609,10 +680,19 @@
     clearTimeout(snapshot?.timer);
     snapshot=null;
   }
+  function refreshPeriod(){
+    const active=document.activeElement;
+    const key=active?.classList.contains("inspector-retry")?"inspect-"+snapshot?.span:active?.dataset.key;
+    inspect();
+    if(key?.startsWith('inspect-')){
+      const controls=$('detail').querySelectorAll('.inspector-ranges button');
+      [...controls].find(b=>b.dataset.key===key)?.focus({preventScroll:true});
+    }
+  }
   function showPeriod(span,from,to){
     defaultInspector=span!=='minute';
     cancelHistory();
-    if(span==='minute'){inspect();return;}
+    if(span==='minute'){refreshPeriod();return;}
     const query=new URLSearchParams({dataset:board.dataset.dataset,span});
     for(const [k,v] of new URLSearchParams(location.search)){
       if(v&&['scope','client','country','domain','service','protocol','direction','q','category'].includes(k))query.set(k,v);
@@ -626,10 +706,10 @@
     if(closed)query.set('closed','latest');
     const cacheKey=query.toString(),cached=recentReports.get(cacheKey);
     if(cached&&Date.now()-cached.at<60000){
-      state.result=cached.report;inspect();return;
+      state.result=cached.report;refreshPeriod();return;
     }
     state.preview=quick;
-    inspect();
+    refreshPeriod();
     const poll=async()=>{
       if(state!==snapshot)return;
       if(document.hidden){state.timer=setTimeout(poll,1000);return;}
@@ -656,9 +736,9 @@
         recentReports.set(cacheKey,{at:Date.now(),report});
         state.result=report;state.preview=false;
       }catch{state.error=true;}
-      if(state===snapshot)inspect();
+      if(state===snapshot)refreshPeriod();
     };
-    state.load=()=>{if(state.anchorTime&&Date.now()-state.anchorTime>300000){showPeriod(span);return;}state.loading=true;state.error=false;inspect();poll();};
+    state.load=()=>{if(state.anchorTime&&Date.now()-state.anchorTime>300000){showPeriod(span);return;}state.error=false;refreshPeriod();poll();};
     if(!quick){poll();return;}
     fetch('/api/v1/inspector?'+query+'&summary=1',{cache:'no-store',signal:state.controller.signal})
       .then(res=>{
@@ -670,22 +750,71 @@
         state.summary=r;
         if(!r?.Usage){state.preview=false;poll();return;}
         state.result=r;
-        if(span==='hour')state.load();else inspect();
+        state.load();
       }).catch(()=>{if(snapshot===state)poll();});
   }
-  function adContacts(info){
+  function adContacts(report){
+    const {AdContacts:info,AdCheckedBytes:checked,Usage:{Total:total}}=report;
     const box=el('details',null,'ad-contacts');
     const heading=el('summary');
-    heading.append(el('strong','Ads & analytics'),el('span',info.Domains+' domain'+(info.Domains===1?'':'s')+' · '+volume(info.Total)));
-    box.append(heading,split(info));
-    for(const item of info.Top){
+    const gaps=report.MissingDetail||report.ObservedMinutes<report.WindowMinutes;
+    const counts=[total,checked,report.HostnameBytes,report.WireGuardBytes,report.WireGuardNamed];
+    let coverage='Name coverage unavailable',detail='',limited=false,onlyTunnel=false;
+    if(counts.every(n=>typeof n==='string'&&/^\d+$/.test(n))){
+      const [all,sample,named,tunnel,peer]=counts.map(n=>BigInt(n));
+      const pct=(n,d)=>n>0n&&n*1000n<d?'<0.1%':(Number(n*1000n/d)/10).toFixed(1)+'%';
+      const outside=all-tunnel,visible=named-peer;
+      if(all>0n&&peer<=tunnel&&sample<=visible&&visible<=outside){
+        limited=visible>sample;
+        onlyTunnel=outside===0n;
+        coverage=onlyTunnel?'Only WireGuard traffic':pct(sample,outside)+' checked by hostname'+(tunnel?' outside WireGuard':'');
+        if(tunnel){
+          detail='WireGuard tunnel · '+volume(report.WireGuardBytes)+' · '+pct(tunnel,all)+' of traffic. ';
+          detail+=onlyTunnel?'Sites inside the tunnel are hidden.':
+            'Other Internet traffic · '+volume(String(outside))+'. A gateway may forward connections for several clients.';
+        }
+      }
+    }else if(total&&checked&&/^\d+$/.test(total)&&/^\d+$/.test(checked)&&BigInt(total)>0n&&BigInt(checked)<=BigInt(total)){
+      const tenths=Number(BigInt(checked)*1000n/BigInt(total));
+      coverage=(tenths===0&&checked!=='0'?'<0.1':(tenths/10).toFixed(1))+'% checked by hostname';
+    }
+    const result=info?info.ProviderCount+' provider'+(info.ProviderCount===1?'':'s')+' · '+volume(info.Total):
+      onlyTunnel?'No sites visible':checked==='0'?'No names available':'No listed names matched';
+    heading.append(el('strong','Ads & analytics'),el('span',result),el('small',coverage));
+    if(gaps||report.Limited)heading.append(el('small',gaps?'Some minutes lack readings or detail':'Limited site or peer detail'));
+    box.append(heading);
+    if(limited)box.append(el('small','Some named traffic exceeded the provider report limit.'));
+    if(detail)box.append(el('small',detail,'ad-tunnel'));
+    if(focus?.Scope&&focus.Address){
+      const privacy=el('button','Today’s privacy for this address');
+      privacy.type='button';
+      privacy.dataset.report='Privacy';
+      privacy.dataset.scope=focus.Scope;
+      privacy.dataset.ip=focus.Address;
+      box.append(privacy);
+    }
+    if(!info){
+      box.append(el('small','Ads and tracking may still be present in traffic without names or outside the list.'));
+      return box;
+    }
+    box.append(split(info));
+    for(const item of info.Providers){
       const line=el('div');
       line.append(el('b',item.Provider),el('span',volume(item.Total)),
-        el('small',item.Category+' · '+item.Domain));
+        el('small',item.Categories.join(' · ')+' · '+item.Domains+' domain'+(item.Domains===1?'':'s')),split(item));
+      if(item.Destinations?.length){
+        for(const dest of item.Destinations){
+          const place=el('small',null,'ad-site');
+          place.append(el('b',dest.Domain),el('small',dest.Purpose||dest.Category),
+            el('small','↑ '+volume(dest.Upload)+' sent · ↓ '+volume(dest.Download)+' received'));
+          line.append(place);
+        }
+        if(item.Domains>item.Destinations.length)line.append(el('small','Showing the top three domains.'));
+      }else line.append(el('small',item.TopDomains.join(' · ')+(item.Domains>item.TopDomains.length?' …':'')));
       box.append(line);
     }
-    if(info.Domains>info.Top.length)box.append(el('small','Showing the eight largest destinations.'));
-    box.append(el('small','Based on names seen in this sample. Includes ad downloads. The contents of encrypted traffic stay private.'));
+    if(info.ProviderCount>info.Providers.length)box.append(el('small','Showing the eight largest providers.'));
+    box.append(el('small','Includes downloads and headers. A name match cannot show what was shared.'));
     return box;
   }
   function periodPanel(pane){
@@ -758,11 +887,11 @@
     };
     pane.append(chart,readout);
     if(snapshot.preview){
-      if(snapshot.loading&&!snapshot.error){
+      if(!snapshot.error){
         const msg=el('p','Reading apps & peers…');
         msg.setAttribute('role','status');pane.append(msg);
       }else{
-        const b=el('button',snapshot.error?'Retry apps & peers':'Load apps & peers · '+periods[span][0]);
+        const b=el('button','Retry apps & peers','inspector-retry');
         b.onclick=snapshot.load;pane.append(b);
       }
       return true;
@@ -782,7 +911,18 @@
     if(detailReport.NetworkSnapshot&&(u.Total!==r.Usage.Total||detailReport.Start!==r.Start))
       pane.append(el('small','App detail · '+volume(u.Total)+' since '+local(detailReport.Start)+' · network totals use all recorded minutes','history-gap'));
     if(detailReport.Limited)pane.append(el('small','Top names and peers only · smaller entries are grouped','history-gap'));
-    if(focus&&r.AdContacts)pane.append(adContacts(r.AdContacts));
+    if(focus&&r.AdCheckedBytes&&BigInt(r.Usage.Total)>0n)pane.append(adContacts(r));
+    if(focus&&r.ProbableProviders){
+      const raw=[r.Usage.Total,r.Usage.Upload,r.Usage.Download,r.HostnameBytes,r.WireGuardBytes,r.WireGuardNamed];
+      const [total,up,down,hosts,tunnel,outer]=raw.map(Number);
+      if(raw.every(n=>typeof n==='string'&&/^\d+$/.test(n)&&Number.isSafeInteger(Number(n)))&&
+         up+down===total&&outer<=tunnel&&outer<=hosts){
+        const named=hosts-outer,missing=total-tunnel-named;
+        window.whProbableProviders({parent:pane,el,format:volume,
+          records:[{sample:r.ProbableProviders,missing,named,up,down}],
+          partial:r.MissingDetail||r.Limited||r.ObservedMinutes<r.WindowMinutes});
+      }
+    }
     const services=groupedSites(u.Sites,u.Total,true);
     pane.append(el('h3','Apps & sites'),services);
     if(detailReport.Peers?.length){
@@ -840,7 +980,11 @@
       if(peer.Shared)row(pane,'Observed domains','Multiple names on this address');
       row(pane,'Network',peer.Internal?'LAN · '+peer.Scope:'Remote · '+peer.Scope);
       const tunnel=activeTunnels().find(t=>socketID(t)===peer.tunnelID);
-      if(tunnel) row(pane,'WireGuard active',socketName(tunnel));
+      if(tunnel){
+        row(pane,'WireGuard active',socketName(tunnel));
+        row(pane,'Local role',window.whVPNRole(tunnel.Role));
+        pane.append(el('p',tunnel.Role?'An observed handshake suggests the role. Either peer can renew a tunnel.':'A two-way connection was seen without a matched handshake.'));
+      }
       row(pane,'Activity',pairState(peer));
       row(pane,'Last sent',peer.Out?stamp(peer.Out):'Unobserved');
       row(pane,'Last received',peer.In?stamp(peer.In):'Unobserved');
@@ -849,6 +993,12 @@
     } else if (focus) {
       pane.append(deviceArt(focus),el('h3',focus.Name||focus.Address));
       row(pane,'IP address',focus.Address);
+      if(focus.IconKey) pane.append(edit(focus));
+      const active=activeTunnels().filter(t=>t.Local===focus.Address&&t.Scope===focus.Scope);
+      if(active.length){
+        const roles=new Set(active.map(t=>t.Role).filter(Boolean));
+        row(pane,'WireGuard',window.whVPNRole(roles.size>1?'mixed':roles.values().next().value));
+      }
       if(periodPanel(pane))return;
       if(focus.RecentApps?.length)row(pane,'Apps seen · 24h',focus.RecentApps.join(' · '));
       if(focus.detected && focus.detected!==focus.Name)row(pane,'Observed name',focus.detected);
@@ -862,7 +1012,6 @@
       row(pane,'Last seen',stamp(focus.LastSeen));
       row(pane,'Icon',focus.Manual?'Manual · '+nameOf(focus.Icon):'Automatic');
       row(pane,'Inference',focus.Evidence);
-      if(focus.IconKey) pane.append(edit(focus));
       if(layout!=='services'){
         const show=el('button','Show services');
         show.onclick=()=>switchLayout('services');
@@ -997,8 +1146,8 @@
   $('fit').onclick=()=>resizeTree(0);
   // Local display preferences only. Do not change accounting or routing.
   const groupKey='wirehound.groups.'+board.dataset.dataset;
-  let groups=[],order=[],positions={},vpn=[],space=null;
-  try{const prefs=JSON.parse(localStorage.getItem(groupKey+'.grid')||'{}');space=prefs.space||null;positions=prefs.positions||{};vpn=prefs.vpn||[];}catch{}
+  let groups=[],order=[],positions={},vpn=[],space=null,subnetNames={};
+  try{const prefs=JSON.parse(localStorage.getItem(groupKey+'.grid')||'{}');subnetNames=prefs.subnetNames||{};space=prefs.space||null;positions=prefs.positions||{};vpn=prefs.vpn||[];}catch{}
   try{const old=JSON.parse(localStorage.getItem(groupKey+'.order'));if(Array.isArray(old))order=old;}catch{}
   try {
     const saved=JSON.parse(localStorage.getItem(groupKey)||'[]');
@@ -1014,7 +1163,7 @@
     if(!undo||saving)return;
     const saved=undo;
     try{
-      await storeGroups(saved.groups,saved.devices,saved.order,saved.positions,saved.vpn,saved.space);
+      await storeGroups(saved.groups,saved.devices,saved.order,saved.positions,saved.vpn,saved.space,saved.subnetNames);
       groups=saved.groups;order=saved.order;vpnInput.value=vpn.join(', ');
       remember(null);change(()=>{});
     }catch(e){$('state').textContent=e.message;}
@@ -1026,36 +1175,63 @@
     if(Object.keys(choice).length)next[id]=choice;else delete next[id];
     await storeGroups(groups,next);
   }
-  async function storeGroups(next,devices=appearances,sequence=order,points=positions,pools=vpn,area=space){
-    const snapshot=structuredClone({groups,devices:appearances,order,positions,vpn,space});
-    if(!shared){localStorage.setItem(groupKey,JSON.stringify(next));localStorage.setItem(groupKey+'.order',JSON.stringify(sequence));localStorage.setItem(groupKey+'.grid',JSON.stringify({positions:points,vpn:pools,space:area||undefined}));order=sequence;positions=points;vpn=pools;space=area;remember(snapshot);return;}
+  async function storeGroups(next,devices=appearances,sequence=order,points=positions,pools=vpn,area=space,names=subnetNames){
+    const snapshot=structuredClone({groups,devices:appearances,order,positions,vpn,space,subnetNames});
+    if(!shared){localStorage.setItem(groupKey,JSON.stringify(next));localStorage.setItem(groupKey+'.order',JSON.stringify(sequence));localStorage.setItem(groupKey+'.grid',JSON.stringify({positions:points,vpn:pools,space:area||undefined,subnetNames:Object.keys(names).length?names:undefined}));order=sequence;positions=points;vpn=pools;space=area;subnetNames=names;remember(snapshot);return;}
     if(!version||saving)throw Error('Wait for diagram sync and retry.');
     saving=true;
     try{
-      const r=await fetch('/api/v1/workspace',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':version},body:JSON.stringify({groups:next,devices,order:sequence,positions:points,vpn:pools,space:area||undefined})});
+      const r=await fetch('/api/v1/workspace',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':version},body:JSON.stringify({groups:next,devices,order:sequence,positions:points,vpn:pools,space:area||undefined,subnetNames:Object.keys(names).length?names:undefined})});
       if(!r.ok){lastSync=0;throw Error(r.status===412?'Diagram changed elsewhere. Reload and retry.':'Could not save shared diagram.');}
       version=r.headers.get('ETag');
-      appearances=devices;order=sequence;positions=points;vpn=pools;space=area;remember(snapshot);
+      appearances=devices;order=sequence;positions=points;vpn=pools;space=area;subnetNames=names;remember(snapshot);
     }finally{saving=false;}
   }
   async function syncGroups(){
-    if(!shared||saving||drawing||!spaceMenu.hidden||drag||groupDialog.open||$('picker').open||Date.now()-lastSync<15000)return;
+    if(!shared||saving||drawing||!spaceMenu.hidden||drag||groupDialog.open||subnetDialog.open||$('picker').open||Date.now()-lastSync<15000)return;
     lastSync=Date.now();
     const before=version;
     try{
       const r=await fetch('/api/v1/workspace');
       if(!r.ok)throw Error();
-      const {groups:saved,devices,order:savedOrder=[],positions:points={},vpn:pools=[],space:area=null}=await r.json();
-      if(saving||before!==version||drag||groupDialog.open||$('picker').open){lastSync=0;return;}
+      const {groups:saved,devices,order:savedOrder=[],positions:points={},vpn:pools=[],space:area=null,subnetNames:names={}}=await r.json();
+      if(saving||before!==version||drag||groupDialog.open||subnetDialog.open||$('picker').open){lastSync=0;return;}
       version=r.headers.get('ETag');
       if(version!==before)remember(null);
-      appearances=devices;order=savedOrder;positions=points;vpn=pools;space=area;
+      appearances=devices;order=savedOrder;positions=points;vpn=pools;space=area;subnetNames=names;
       if(!vpnInput.matches(':focus')&&!vpnInput.dataset.dirty)vpnInput.value=vpn.join(', ');
       groups=saved;
     }catch{version='';$('state').textContent='Diagram sync unavailable. Reload to retry.';}
   }
   const membership=h=>h.IconKey||key(h.Scope,h.Address);
-  const groupDialog=$('group');
+  const groupDialog=$('group'),subnetDialog=$('subnet');
+  function subnetLabel(cidr){
+    return subnetNames[cidr]||(cidr===board.dataset.guest?'Guest':cidr);
+  }
+  function nameSubnet(cidr){
+    if(saving)return;
+    const input=$('subnet-name'),form=subnetDialog.querySelector('form');
+    const output=form.querySelector('output'),submit=form.querySelector('[type=submit]');
+    input.value=subnetNames[cidr]||'';
+    input.placeholder=cidr===board.dataset.guest?'Guest':cidr;
+    $('subnet-help').textContent=cidr+' · '+(shared?'Shared diagram.':'Saved in this browser.')+' Leave blank to reset.';
+    output.textContent='';
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(saving)return;
+      const names={...subnetNames},name=input.value.trim();
+      if(name)names[cidr]=name;else delete names[cidr];
+      if(Object.keys(names).length>64){output.textContent='Maximum 64 subnet names.';return;}
+      submit.disabled=true;
+      try{
+        await storeGroups(groups,appearances,order,positions,vpn,space,names);
+        subnetDialog.close();render();
+      }catch(err){output.textContent=err.message;}
+      finally{submit.disabled=false;}
+    };
+    subnetDialog.showModal();input.select();
+  }
+  $('subnet-close').onclick=()=>subnetDialog.close();
   function editGroup(index=-1){
     if(!data)return;
     const old=groups[index],form=groupDialog.querySelector('form'),choices=$('members');
@@ -1118,14 +1294,14 @@
   $('group-close').onclick=()=>groupDialog.close();
   $('group-add').onclick=()=>editGroup();
   const spaceMenu=$('space-menu'),subnets=spaceMenu.querySelector('[value=subnets]');
-  let bySubnet=false;
-  try{bySubnet=localStorage.getItem(groupKey+'.subnets')==='on';}catch{}
+  let bySubnet=null;
+  try{const mode=localStorage.getItem(groupKey+'.subnets');if(mode!==null)bySubnet=mode==='on';}catch{}
   let drawing=null;
   function showOptions(e){
     if(!data||layout!=='wires'||saving)return;
     spaceMenu.querySelector('[value=remove]').hidden=!space;
     subnets.hidden=!data.Hosts.some(h=>h.Subnet&&!isGuest(h));
-    subnets.setAttribute('aria-pressed',String(bySubnet));
+    subnets.setAttribute('aria-pressed',String(!!bySubnet));
     subnets.textContent=bySubnet?'Restore loose devices':'Group by subnet';
     spaceMenu.hidden=false;
     const anchor=e.currentTarget.getBoundingClientRect();
@@ -1180,7 +1356,7 @@
     // Pin visible loose hosts only when choosing the initial area. Later
     // arrivals stay automatic until manually placed.
     if(area&&!space){
-      bySubnet=false;try{localStorage.removeItem(groupKey+'.subnets');}catch{}
+      bySubnet=false;try{localStorage.setItem(groupKey+'.subnets','off');}catch{}
       for(const n of $('hosts').querySelectorAll('.lan-canopy > .lan-branch')){
         points[membership(n.firstElementChild.host)]={x:Number(n.style.gridColumnStart)-1,y:Number(n.style.gridRowStart)-1};
       }
@@ -1662,13 +1838,18 @@
     return ipv4(h.Address) >>> (32-bits) === ipv4(base) >>> (32-bits);
   }
   // Derive this branch from the current page. Never store it as a user's group.
-  function networkBranch(devices,count,label,guest=false){
+  function networkBranch(devices,count,cidr,guest=false){
     if(!count)return;
     const columns=Math.max(2,Math.ceil(Math.sqrt(count))),rows=Math.ceil(count/columns);
     const outline=el('section',null,'machine-group guest-group');
-    const head=el('div',null,'machine-head'),members=el('div',null,'machine-members');
+    const head=el('button',null,'machine-head'),members=el('div',null,'machine-members');
     if(!guest)outline.classList.add('subnet-group');
-    head.title=guest?'Guest · '+board.dataset.guest:label;
+    const label=subnetLabel(cidr);
+    head.type='button';
+    head.dataset.key='subnet-'+cidr;
+    head.title='Rename subnet · '+cidr;
+    head.setAttribute('aria-label','Rename subnet '+label+(label===cidr?'':' · '+cidr));
+    head.onclick=()=>nameSubnet(cidr);
     head.append(sprite('router'),el('strong',label),el('small',String(count)));
     outline.guestLayout={columns,rows};
     outline.style.gridColumnEnd='span '+columns;
@@ -1687,10 +1868,14 @@
     const gateway=card('router',gw?.Alias||appearances[gw?.AddressKey]?.name||'Gateway',ip||'Local network','',false,gw&&selected(gw),
       ()=>gw?chooseHost(gw):$('clear').click(),'gateway');
     gateway.classList.add('lan-gateway');
-    const devices=el('div',null,'lan-canopy'),boxes=groupBoxes(devices),guest=networkBranch(devices,data.Hosts.filter(placedInGuest).length,'Guest',true);
+    const devices=el('div',null,'lan-canopy'),boxes=groupBoxes(devices),guest=networkBranch(devices,data.Hosts.filter(placedInGuest).length,board.dataset.guest,true);
     const automatic=new Map(),counts=new Map();
-    if(bySubnet){
+    // Keep the main network loose by default. Group only known prefixes,
+    // and never displace a user's manually assigned group or saved position.
+    const main=board.dataset.mainCidr||gw?.Subnet;
+    if(bySubnet!==false){
       for(const h of data.Hosts){
+        if(!bySubnet&&(!main||h.Subnet===main))continue;
         const id=membership(h);
         if(h!==gw&&h.Subnet&&!placedInGuest(h)&&!boxes.has(id)&&!positions[id]){
           counts.set(h.Subnet,1+(counts.get(h.Subnet)||0));
@@ -1702,11 +1887,12 @@
       if(h===gw) continue;
       const branch=el('div',null,'lan-branch');
       const live=h.Active && recent(h.LastSeen);
-      const caption=h.Name||(!h.Manual&&h.Evidence==='Possible console · PlayStation traffic'?'PlayStation ?':'');
+      const caption=h.Name||(!h.Manual&&h.Evidence.startsWith('Possible console · PlayStation traffic')?'PlayStation ?':'');
       const node=card(h.Icon,caption||h.Address,caption?h.Address:h.Scope,
         live?'Active':window.whTime.wall(h.LastSeen).slice(11),live,selected(h),()=>chooseHost(h),key(h.Scope,h.Address));
       node.querySelector('svg').replaceWith(deviceArt(h));
       node.title+=' · '+h.Evidence;
+      if(h.Manual)node.title+=' · Manual icon';
       editable(node,h);
       const id=membership(h);
       if(!isGuest(h)&&placedInGuest(h)){
@@ -1870,7 +2056,7 @@
     for(const dir of moving)path(trunk,'lan-packet lan-'+dir);
   }
   function render() {
-    if(drawing||!spaceMenu.hidden||pan||resizing||drag||press||groupDialog.open||$('picker').open||document.activeElement?.dataset.key==='explore-search')return;
+    if(drawing||!spaceMenu.hidden||pan||resizing||drag||press||groupDialog.open||subnetDialog.open||$('picker').open||document.activeElement?.dataset.key==='explore-search')return;
     if(flowPage()&&(windowEnd||drill)){renderFlows();return;}
     const active=document.activeElement;
     const previous=board.contains(active)?active.dataset.key:null;
@@ -1952,7 +2138,7 @@
   if(periodsBar){
     whCalendar(periodsBar,(a,b)=>setWindow((Date.parse(b)-Date.parse(a))/60000,Date.parse(b)),()=>{
       selectNetwork('');focus=peer=site=null;dns.value='';field('reset').click();
-      flowCountry='';if(location.hash.startsWith('#flows?'))history.replaceState(null,'','#flows');
+      flowCountry='';showCountry();if(location.hash.startsWith('#flows?'))history.replaceState(null,'','#flows');
       setWindow(1,null);
     },true,()=>windowEnd?{end:windowEnd,start:windowEnd-windowMinutes*60000}:null);
     periodsBar.onclick=e=>{
@@ -2017,7 +2203,31 @@
     loader.setAttribute('role','status');
     return loader;
   }
+  const countryFilter=field('country');
+  function showCountry(){
+    const code=flowCountry||new URLSearchParams(location.search).get('country');
+    countryFilter.hidden=!code;
+    if(!code)return;
+    const name=window.countryShapes?.[code]?.[3];
+    const place=name?name+' ('+code+')':code;
+    countryFilter.firstElementChild.textContent='Country · '+place;
+    countryFilter.setAttribute('aria-label','Clear country filter · '+place);
+  }
+  countryFilter.onclick=()=>{
+    const url=new URL(location.href);
+    const params=new URLSearchParams(url.hash.split('?')[1]);
+    params.delete('country');params.delete('live');
+    url.searchParams.delete('country');
+    url.hash=params.size?'flows?'+params:'flows';
+    history.replaceState(null,'',url);
+    change(()=>{
+      flowCountry='';flows=0;drill=null;
+      field('detail').replaceChildren();
+      clearForCountry();
+    });
+  };
   function clearForCountry(){
+    showCountry();
     document.getElementById('flow-export')?.setAttribute('disabled','');
     intervalJob?.abort();intervalKey='';intervalData=null;
     awaitingFlows=true;
@@ -2150,6 +2360,11 @@
   }
   function decorateRankings(){
     if(!data)return;
+    for(const label of document.querySelectorAll('#signatures .alert-device')){
+      const matches=data.Hosts.filter(h=>h.Scope===label.dataset.clientScope&&h.Address===label.dataset.clientIp);
+      const name=matches.length===1&&matches[0].Name;
+      label.textContent=name&&name!==label.dataset.clientIp?'Current label · '+name:'';
+    }
     for(const label of document.querySelectorAll('#Devices .rank > :first-child')){
       if(!label.dataset.raw)label.dataset.raw=label.textContent;
       const h=data.Hosts.find(h=>h.Scope+' · '+h.Address===label.dataset.raw);
@@ -2250,17 +2465,16 @@
     cancelHistory();
     const target=document.getElementById(location.hash.slice(1).split('?')[0]);
     const section=target?.closest('main > .evidence')?.id;
-    const group={updates:'settings',recordings:'investigate',evidence:'investigate',usage:'analytics'};
+    const group={recordings:'investigate',evidence:'investigate',usage:'analytics'};
     const page=(section==='usage'||location.hash==='#analytics')?'analytics':flowPage()?'flows':visible()?'overview':(group[section]||section||'analytics');
     document.getElementById('flows').hidden=!flowPage();
     detail=null;
     field('detail').replaceChildren();
-    const sections={flows:['local'],overview:['local','live-overview','', 'history-card'],analytics:['usage'],alerts:['alerts'],investigate:['investigate','evidence','recordings'],settings:['settings','updates','widgets']};
-    for(const panel of document.querySelectorAll('main > .evidence, #live-overview, #local, #widgets, main > footer, #history-card')){
+    const sections={flows:['local'],overview:['local','live-overview','', 'history-card'],analytics:['usage'],alerts:['alerts'],investigate:['investigate','evidence','recordings']};
+    for(const panel of document.querySelectorAll('main > .evidence, #live-overview, #local, main > footer, #history-card')){
       panel.hidden=!(sections[page]||sections.analytics).includes(panel.id);
     }
     document.body.dataset.page=page;
-    if(page==='settings')syncGroups();
     if(!flowPage()){drill=null;intervalJob?.abort();intervalKey='';intervalData=null;}
     for(const link of document.querySelectorAll('.main-nav a')){
       if(link.hash==='#'+(page==='overview'&&location.hash==='#analytics'?'analytics':page)) link.setAttribute('aria-current','page');
@@ -2288,6 +2502,7 @@
         for(const id of controls)field(id).value=id==='order'?'End':'';
       }
     }
+    if(flowPage())showCountry();
     if(flowPage()&&(flowCountry||priorCountry||awaitingFlows))clearForCountry();
     else awaitingFlows=false;
     if(visible()) refresh(true);
@@ -2315,6 +2530,7 @@
   new ResizeObserver(scheduleDraw).observe($('wires'));
   document.addEventListener('visibilitychange',state);
   window.addEventListener('hashchange',route);
+  window.addEventListener('wh-settings',e=>{if(e.detail==='monitoring')syncGroups();});
 
   window.localBoard={fixed:()=>flowPage()&&!!windowEnd,scrolling,decorateRankings,visible,refresh:async manual=>{if(manual){lastSync=0;fixedTime=null;}await refresh(manual);if(manual&&paused)fixedTime=data?.AsOf;},pause};
   route();

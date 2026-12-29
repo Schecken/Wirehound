@@ -2,13 +2,15 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"golang.org/x/net/dns/dnsmessage"
 	"net"
 	"net/http"
 	"net/netip"
 	"strings"
 	"time"
+
+	"golang.org/x/net/dns/dnsmessage"
 )
 
 // Only reverse-resolve previously displayed LAN devices. Never use a public
@@ -25,30 +27,45 @@ func (h *server) hostname(w http.ResponseWriter, r *http.Request) {
 		next = &h.nextMDNS
 	}
 	addr := h.devices[r.URL.Query().Get("key")]
-	if !addr.IsPrivate() || !addr.Is4() || h.now().Before(*next) {
+	if !addr.IsPrivate() || !addr.Is4() {
 		h.mu.Unlock()
-		fail(w, 429, "hostname", "Refresh devices or wait a moment.")
+		fail(w, 409, "hostname", "Refresh the live diagram and select a private IPv4 device.")
 		return
 	}
-	*next = h.now().Add(2 * time.Second)
+	if method == "mDNS" && !h.directTarget(addr) {
+		h.mu.Unlock()
+		fail(w, 403, "hostname", "Direct requests require a device on a monitored LAN.")
+		return
+	}
+	now := h.now()
+	if now.Before(*next) {
+		h.mu.Unlock()
+		w.Header().Set("Retry-After", "2")
+		fail(w, 429, "hostname", "Wait two seconds before retrying.")
+		return
+	}
+	*next = now.Add(2 * time.Second)
 	h.mu.Unlock()
 	ctx, cancel := context.WithTimeout(r.Context(), 1500*time.Millisecond)
 	defer cancel()
 	if method == "mDNS" {
-		if h.directTarget(addr) {
-			if name := askName(ctx, addr); name != "" {
-				w.Header().Set("Content-Type", "text/plain")
-				w.Write([]byte(name))
-				return
-			}
+		if name := askName(ctx, addr); name != "" {
+			w.Header().Set("Content-Type", "text/plain")
+			w.Write([]byte(name))
+			return
 		}
-		fail(w, 404, "hostname", "No direct reply.")
+		fail(w, 404, "hostname", "No single usable name in the device response.")
 		return
 	}
 	resolver := net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, "127.0.0.1:53")
 	}}
 	names, err := resolver.LookupAddr(ctx, addr.String())
+	var dnsError *net.DNSError
+	if err != nil && !(errors.As(err, &dnsError) && dnsError.IsNotFound) {
+		fail(w, 503, "hostname", "Local DNS is unavailable.")
+		return
+	}
 	if err == nil && len(names) == 1 {
 		name := strings.TrimSuffix(names[0], ".")
 		if name != "" && validDisplayName(name) {

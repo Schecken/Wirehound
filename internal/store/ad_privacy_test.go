@@ -82,12 +82,16 @@ func TestAdContactHistory(t *testing.T) {
 	}
 	q := model.LocalQuery{Filter: model.Filter{Dataset: "watch"}, Zone: "lan", Focus: "192.0.2.1"}
 	r, err := st.Inspector(t.Context(), q, "hour", now)
-	if err != nil || r.Usage == nil || r.Usage.Total != "709" {
+	if err != nil || r.Usage == nil || r.Usage.Total != "709" || r.AdCheckedBytes != "709" {
 		t.Fatal(err, r.Usage)
 	}
 	a := r.AdContacts
 	if a == nil || a.Domains != 2 || a.Total != "209" || a.Upload != "86" || a.Download != "123" || len(a.Top) != 2 || a.Top[0].Provider != "Unity" || a.Top[0].Total != "200" {
 		t.Fatal(a)
+	}
+	if len(a.Providers) != 2 || len(a.Providers[0].Destinations) != 1 || a.Providers[0].Destinations[0] != a.Top[0] ||
+		a.Top[0].Upload != "77" || a.Top[0].Download != "123" || a.Top[1].Purpose != "Ad impression measurement" {
+		t.Fatal("provider and hostname details diverged")
 	}
 }
 
@@ -101,6 +105,48 @@ func TestAdContactsBound(t *testing.T) {
 	a := adContacts(sites)
 	if a.Domains != 12 || len(a.Top) != 8 || a.Total != "78" || a.Top[0].Total != "12" || a.Top[7].Total != "5" {
 		t.Fatal(a)
+	}
+	if a.ProviderCount != 1 || len(a.Providers) != 1 || a.Providers[0].Total != "78" || a.Providers[0].Domains != 12 || len(a.Providers[0].TopDomains) != 3 {
+		t.Fatal(a.Providers)
+	}
+}
+
+func TestAdProviderRollup(t *testing.T) {
+	list := policy.AdList{
+		"ads.example":   {Provider: "Sample", Category: "Ads"},
+		"count.example": {Provider: "Sample", Category: "Analytics"},
+	}
+	var sites []*siteCount
+	add := func(domain string, up, down int64) {
+		s := &siteCount{domain: domain}
+		s.up.SetInt64(up)
+		s.down.SetInt64(down)
+		sites = append(sites, s)
+	}
+	add("news.example", 5, 10)
+	for _, name := range []string{"", "Unknown", "Other", "192.0.2.1", "bad..ads.example"} {
+		add(name, 0, 55)
+	}
+	if a, n := contactsFor(sites, list); a != nil || n != "15" {
+		t.Fatalf("unexpected named traffic %v, %s", a, n)
+	}
+	for i := range 9 {
+		name := strconv.Itoa(i) + ".other.example"
+		list[name] = policy.AdService{Provider: "Other " + strconv.Itoa(i), Category: "Ads"}
+		add(name, 10, 10)
+	}
+	add("A.ADS.EXAMPLE.", 2, 4)
+	add("a.ads.example", 3, 2)
+	add("count.example", 4, 8)
+	a, n := contactsFor(sites, list)
+	if a == nil || a.Domains != 11 || n != "218" || a.Total != "203" || a.ProviderCount != 10 || len(a.Providers) != 8 || len(a.Top) != 8 {
+		t.Fatalf("invalid provider totals %+v, %s", a, n)
+	}
+	p := a.Providers[0]
+	if p.Provider != "Sample" || p.Domains != 2 || p.Upload != "9" || p.Download != "14" || p.Total != "23" ||
+		strings.Join(p.Categories, ",") != "Ads,Analytics" || strings.Join(p.TopDomains, ",") != "count.example,a.ads.example" ||
+		a.Top[0].Provider != "Other 0" || a.Providers[1].Provider != "Other 0" || a.Top[0].Upload != "10" {
+		t.Fatalf("independent ranking failed %+v", a)
 	}
 }
 

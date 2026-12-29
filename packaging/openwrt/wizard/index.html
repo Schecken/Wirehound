@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Wirehound · Router setup</title>
+<style>
+:root{color-scheme:dark;--mint:#5ce1bd;--line:#304357;--sub:#b1c1d4;--amber:#ffbf73}
+*{box-sizing:border-box}
+body{background:radial-gradient(ellipse at top,#15303a,transparent 580px),#0b121b;color:#eff4fa;font:16px/1.5 system-ui,sans-serif;margin:0;min-height:100vh;overflow-wrap:anywhere}
+main{width:min(620px,93%);margin:auto;padding:clamp(20px,6vh,64px) 0}
+header,.actions,.choices{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{font-size:22px;letter-spacing:-.7px;font-weight:750}
+header span{margin-left:auto;color:var(--mint);font:14px monospace;letter-spacing:0}
+ol{padding:0;display:flex;gap:8px;list-style:none;margin:26px 0 18px;font-size:14px;color:var(--sub)}
+ol li{flex:1;border-top:3px solid var(--line);padding-top:7px}
+li[aria-current]{border-color:var(--mint);color:var(--mint);font-weight:bold}
+article{padding:clamp(17px,4vw,32px);background:#141e29;border:1px solid var(--line);border-radius:20px;box-shadow:0 12px 40px #0003}
+h1{font-size:clamp(25px,5vw,33px);letter-spacing:-1px;line-height:1.15;margin:0 0 12px}
+p{color:var(--sub);margin:10px 0}
+label{display:block;font-weight:600;margin-top:24px}
+input,button,a{font:inherit;border-radius:10px;padding:12px 17px;border:1px solid var(--line);color:inherit}
+input{background:#0b121b;font:18px monospace;width:100%;margin:7px 0}
+button,a{background:#203345;cursor:pointer;font-weight:650;text-decoration:none}
+button:hover,a:hover{filter:brightness(1.14)}
+:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
+.primary,a{background:var(--mint);color:#0b2223;border:0}
+.choices{gap:6px}
+.choices button{font-size:14px;padding:10px 12px}
+.actions{margin-top:22px}
+.actions .primary,.actions a{flex:auto;text-align:center}
+footer{font-size:14px;color:var(--sub);padding:16px 8px}
+ul{list-style:none;padding:0}
+ul li{border-top:1px solid var(--line);padding:10px 0}
+ul span{display:block;color:var(--sub);font-size:14px}
+.good{color:var(--mint)}
+.warn{color:var(--amber)}
+#confirm-uninstall{background:var(--amber);color:#221807}
+code{display:block;font-size:14px;padding:12px;border-radius:10px;background:#0b121b}
+[hidden]{display:none!important}
+@media(max-width:440px){.actions>*{width:100%}ol{font-size:13px}header span{font-size:12px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<svg aria-hidden="true" width="39" height="33" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 20" shape-rendering="crispEdges">
+<path fill="#ffb65c" d="M3 2h5V0h7v2h2v3h2v3h5v5h-2v2h-4v2h-6v3H4v-7H1V5h2z"/>
+<path fill="#c56a3a" d="M3 2h6v3h2v8H9v2H3v-2H1V5h2z"/>
+<path fill="#ffe7c0" d="M13 10h8V8h3v5h-2v2h-5v2h-6v-4h2z"/>
+<path fill="#161c28" d="M14 5h2v3h-2zM21 8h3v3h-3zM17 12h2v1h3v2h-5z"/>
+<path fill="#61dfbc" d="M3 16h10v3H3z"/></svg>
+Wirehound <span>Router setup</span>
+</header>
+<ol aria-label="Installation steps"><li aria-current="step">1. Connect</li><li>2. Review</li><li>3. Finish</li></ol>
+<article>
+<h1 tabindex="-1">Check your router</h1>
+<form>
+<p>Connect to the router you want to monitor. We’ll check compatibility over SSH before changing anything.</p>
+<label for="address">Router address</label>
+<input id="address" required maxlength="15" value="192.168.8.1" inputmode="decimal" autocomplete="off" spellcheck="false">
+<div class="choices">
+<button type="button" data-ip="192.168.8.1">GL.iNet default</button>
+<button type="button" data-ip="192.168.1.1">OpenWrt default</button>
+</div>
+<p>Use the address you normally enter to open the router’s settings. Wirehound will detect which edition you need.</p>
+<div class="actions"><button class="primary">Check router</button></div>
+</form>
+<section hidden>
+<p id="summary"></p>
+<p id="capacity"></p>
+<ul></ul>
+<p id="backup" hidden>Settings backup on this computer</p>
+<code hidden></code>
+<p id="guide"></p>
+<p id="warning" role="alert" class="warn"></p>
+<div class="actions">
+<button id="install" class="primary" hidden>Back up and install</button>
+<a hidden target="_blank" rel="noopener noreferrer">Open dashboard</a>
+<button id="again">Check another router</button>
+<button id="uninstall" class="warn" hidden>Uninstall Wirehound</button>
+</div>
+</section>
+<section id="removal" hidden>
+<p id="removal-target"></p>
+<p class="warn">Uninstalling stops traffic recording and removes the dashboard.</p>
+<p>We’ll save your settings on this computer. The backup excludes traffic history. History stays on the router and any data in RAM clears on reboot.</p>
+<p>Setup keeps your settings on the router, so a future reinstall requires the manual package steps. Close other router settings pages first.</p>
+<div class="actions">
+<button id="cancel-uninstall">Cancel</button>
+<button id="confirm-uninstall" aria-describedby="removal-target">Back up and uninstall</button>
+</div>
+</section>
+<p role="status"></p>
+</article>
+<footer>Keep the launcher running. If SSH asks you to verify the router or enter its password, use the launcher’s terminal window. Only continue if you recognise the router.</footer>
+</main>
+<script>
+'use strict';
+const select = selector => document.querySelector(selector);
+const form = select('form'), address = select('#address'), panel = select('section');
+const install = select('#install'), link = select('a'), again = select('#again');
+const uninstall = select('#uninstall'), removal = select('#removal');
+const token = location.hash.slice(1);
+let ticket = '', target = '', busy = false;
+
+function privateIP(value) {
+  if (!/^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/.test(value)) return false;
+  const parts = value.split('.').map(Number), [a,b] = parts;
+  return parts.every(n => n <= 255) &&
+    (a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31));
+}
+
+function step(n, title) {
+  document.querySelectorAll('ol li').forEach((li,i) => {
+    if (i === n - 1) li.setAttribute('aria-current','step');
+    else li.removeAttribute('aria-current');
+  });
+  const heading = select('h1');
+  heading.textContent = title;
+  heading.focus();
+}
+
+function show(result, action) {
+  const applying = action !== 'check';
+  const removing = action === 'uninstall';
+  const done = !result.error && (removing ? result.removed === true : result.installed);
+  const removable = done && !applying && result.removable === true && result.ticket;
+  const ready = !done && !applying && !result.error && result.ready && result.ticket;
+  ticket = (ready || removable) ? result.ticket : '';
+  uninstall.hidden = !removable;
+  select('#removal-target').textContent = removable ?
+    [result.model,target,result.edition,`Wirehound ${result.installed}`].filter(Boolean).join(' · ') : '';
+  select('#summary').textContent = [result.model,target,result.edition,result.firmware,result.arch].filter(Boolean).join(' · ');
+  select('#capacity').textContent = result.required > 0 ?
+    `Storage available ${result.free} MiB · Required ${result.required} MiB · RAM ${result.ram} MiB` : '';
+  const list = select('ul');
+  list.replaceChildren();
+  for (const check of result.checks || []) {
+    const row = document.createElement('li'), detail = document.createElement('span');
+    row.className = check.ok ? 'good' : 'warn';
+    row.textContent = (check.ok ? '✓ ' : 'Check · ') + check.name;
+    detail.textContent = check.detail;
+    row.append(detail);
+    list.append(row);
+  }
+  select('#backup').hidden = select('code').hidden = !result.backup;
+  select('code').textContent = result.backup || '';
+  select('#guide').textContent = [
+    !removing && result.installed && `Installed version ${result.installed}.`,
+    done && !applying && 'We left your settings and history unchanged.',
+    ready && 'We’ll save a private copy of your router settings on this computer, then install Wirehound. Your firmware stays in place. Lite history is stored in RAM and clears on reboot.',
+    result.guide,
+    !applying && result.removalNote
+  ].filter(Boolean).join(' ');
+  select('#warning').textContent = result.error || (!done && !ready ?
+    (removing ? 'Could not confirm removal. Check your router again.' : 'Installation paused. Review the checks above before trying again.') : '');
+  link.hidden = true;
+  link.removeAttribute('href');
+  if (done && !removing && result.dashboard) {
+    try {
+      const url = new URL(result.dashboard);
+      if (url.protocol === 'https:' && url.hostname === target && !url.username && !url.password) {
+        link.href = url.href;
+        link.hidden = false;
+      }
+    } catch {}
+  }
+  install.hidden = !ready;
+  again.textContent = done ? 'Check another router' : 'Back to router address';
+  panel.hidden = false;
+  if (removing) return step(done ? 3 : 2, done ? 'Wirehound uninstalled' : 'Check removal status');
+  step(done ? 3 : 2, done ? (applying ? 'Wirehound installed' : 'Already installed') :
+    ready ? 'Ready to install' : result.error ? (applying ? 'Check installation status' : 'Check failed') : 'Review your router');
+}
+
+async function request(action) {
+  if (busy) return;
+  busy = true;
+  const applying = action !== 'check';
+  form.hidden = panel.hidden = removal.hidden = true;
+  step(applying ? 3 : 1, action === 'uninstall' ? 'Backing up and uninstalling…' :
+    applying ? 'Backing up and installing…' : 'Checking your router…');
+  const status = select('[role=status]');
+  status.textContent = applying ? 'Keep the router connected and this window open until setup finishes.' : 'Look for SSH prompts in the launcher’s terminal window.';
+  let result;
+  try {
+    const response = await fetch('/api', {
+      method:'POST', headers:{'Content-Type':'application/json','X-Wizard':token},
+      body:JSON.stringify({action,address:target,ticket}), redirect:'error'
+    });
+    result = await response.json();
+    if (!result || (!response.ok && !result.error)) throw Error();
+  } catch {
+    result = {error:applying ? 'The connection was interrupted. Check the router again before trying again.' :
+      'Could not reach the launcher. Reopen setup from the terminal and try again.'};
+  }
+  status.textContent = '';
+  busy = false;
+  show(result,action);
+}
+
+address.oninput = () => address.setCustomValidity('');
+document.querySelectorAll('[data-ip]').forEach(button => button.onclick = () => {
+  address.value = button.dataset.ip;
+  address.setCustomValidity('');
+  address.focus();
+});
+form.onsubmit = event => {
+  event.preventDefault();
+  const value = address.value.trim();
+  if (!privateIP(value)) {
+    address.setCustomValidity('Enter your private router address, such as 192.168.8.1.');
+    address.reportValidity();
+    return;
+  }
+  target = value;
+  ticket = '';
+  request('check');
+};
+again.onclick = () => {
+  panel.hidden = true;
+  form.hidden = false;
+  ticket = '';
+  step(1,'Check your router');
+  address.focus();
+};
+install.onclick = () => { if (ticket && !install.hidden) request('install'); };
+uninstall.onclick = () => {
+  if (!ticket || uninstall.hidden || panel.hidden) return;
+  panel.hidden = true;
+  removal.hidden = false;
+  step(2,'Uninstall Wirehound?');
+};
+select('#cancel-uninstall').onclick = () => {
+  if (removal.hidden) return;
+  removal.hidden = true;
+  panel.hidden = false;
+  step(3,'Already installed');
+  uninstall.focus();
+};
+select('#confirm-uninstall').onclick = () => {
+  if (ticket && !removal.hidden && !uninstall.hidden) request('uninstall');
+};
+if (!token) {
+  form.hidden = true;
+  step(1,'Open setup from the launcher');
+  select('[role=status]').textContent = 'Use the full link printed in the launcher’s terminal window.';
+}
+</script>
+</body>
+</html>

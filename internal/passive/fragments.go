@@ -1,7 +1,9 @@
 package passive
 
 import (
+	"bytes"
 	"encoding/binary"
+	"slices"
 	"time"
 )
 
@@ -11,9 +13,47 @@ type fragmentKey struct {
 	connection string
 }
 type fragment struct {
-	prefix []byte
-	next   uint32
-	until  time.Time
+	prefix  []byte
+	next    uint32
+	until   time.Time
+	spans   []quicSpan
+	parts   uint8
+	blocked bool
+}
+
+type quicSpan struct{ start, end int }
+
+// Keep disjoint ranges of the same Initial's ClientHello. An identical
+// retransmission is harmless. Never splice bytes through a hole or choose
+// a winner when two parts disagree. Both byte and range counts are bounded.
+func (f *fragment) addQUIC(offset int, b []byte) bool {
+	end := offset + len(b)
+	merged := quicSpan{offset, end}
+	first := 0
+	for first < len(f.spans) && f.spans[first].end < offset {
+		first++
+	}
+	last := first
+	for last < len(f.spans) && f.spans[last].start <= end {
+		s := f.spans[last]
+		lo, hi := max(s.start, offset), min(s.end, end)
+		if !bytes.Equal(f.prefix[lo:hi], b[lo-offset:hi-offset]) {
+			return false
+		}
+		merged.start, merged.end = min(merged.start, s.start), max(merged.end, s.end)
+		last++
+	}
+	if first == last && len(f.spans) >= 16 {
+		return false
+	}
+	f.spans = slices.Replace(f.spans, first, last, merged)
+	if end > len(f.prefix) {
+		data := make([]byte, end)
+		copy(data, f.prefix)
+		f.prefix = data
+	}
+	copy(f.prefix[offset:], b)
+	return true
 }
 
 func (a *Applications) prefix(k fragmentKey, offset int, b []byte, seq uint32, t time.Time) string {
@@ -28,8 +68,37 @@ func (a *Applications) prefix(k fragmentKey, offset int, b []byte, seq uint32, t
 		}
 		a.sweepAt = t.Add(time.Second)
 	}
-	f := a.pending[k]
-	if k.connection == "" && offset < 0 {
+	f, known := a.pending[k]
+	if k.connection != "" {
+		if len(b) == 0 || offset < 0 || offset > 4096-len(b) || f.until.Sub(t) > 3*time.Second {
+			return ""
+		}
+		if !t.Before(f.until) {
+			if !known && len(a.pending) >= 128 {
+				return ""
+			}
+			f = fragment{until: t.Add(3 * time.Second)}
+		}
+		if f.blocked {
+			return ""
+		}
+		if f.parts >= 32 || !f.addQUIC(offset, b) {
+			// Conflicting evidence cannot be revived by a later retransmit.
+			a.pending[k] = fragment{until: f.until, blocked: true}
+			return ""
+		}
+		f.parts++
+		if s := f.spans[0]; s.start == 0 {
+			record := append([]byte{22, 3, 3, byte(s.end >> 8), byte(s.end)}, f.prefix[:s.end]...)
+			if name := helloName(record); name != "" {
+				delete(a.pending, k)
+				return name
+			}
+		}
+		a.pending[k] = f
+		return ""
+	}
+	if offset < 0 {
 		if !t.Before(f.until) || seq != f.next {
 			return ""
 		}
@@ -48,11 +117,8 @@ func (a *Applications) prefix(k fragmentKey, offset int, b []byte, seq uint32, t
 	f.prefix = append(f.prefix, b...)
 	f.next = seq + uint32(len(b))
 	data := f.prefix
-	if k.connection != "" {
-		data = append([]byte{22, 3, 3, byte(len(data) >> 8), byte(len(data))}, data...)
-	}
 	name := helloName(data)
-	if name != "" || len(data) >= 5 && len(data) >= 5+int(binary.BigEndian.Uint16(data[3:])) && k.connection == "" {
+	if name != "" || len(data) >= 5 && len(data) >= 5+int(binary.BigEndian.Uint16(data[3:])) {
 		delete(a.pending, k)
 	} else {
 		a.pending[k] = f
@@ -70,9 +136,6 @@ func (a *Applications) tlsPart(id webKey, b []byte, seq uint32, t time.Time) str
 // PendingPrefix is a fast path for the single monitor goroutine. Sequence
 // and connection matching remain in prefix, including expiry and size limits.
 func (o *Observer) PendingPrefix() bool {
-	if d, ok := o.Directory.(interface{ Applications() *Applications }); ok {
-		a := d.Applications()
-		return a != nil && len(a.pending) > 0
-	}
-	return false
+	a := o.applications()
+	return a != nil && len(a.pending) > 0
 }

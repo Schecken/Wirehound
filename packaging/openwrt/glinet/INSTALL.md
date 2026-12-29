@@ -1,33 +1,33 @@
 # Private installation and offline updates
 
-Wirehound can be distributed as files. No public listing, feed server or internet connection is needed to prepare a local update once the build tools and modules are cached. Signing verifies the source and integrity of a release. It does not encrypt the files.
+![Wirehound in the GL.iNet test panel](panel-1040.png)
+
+Use a signed `wirehound-gl` IPK first. Wizard packages have no update key. Signed files authenticate the publisher and contents but remain readable.
 
 ## First installation
 
-The router needs an installation mechanism before it can run the Wirehound import page. On the Slate AX look under **Applications → Plug-ins**. The [GL.iNet guide](https://docs.gl-inet.com/router/en/4/interface_guide/plugins/) describes package management. It does not establish that your version accepts a local IPK or lets you add a private source and verification key.
-
-1. Check the model, firmware and package architecture. The arm_cortex-a7 preview is a candidate for GL-AXT1800, pending firmware confirmation.
-2. Open **Check-installer.html** from a trusted private release directory in a browser with Web Crypto Ed25519 support. Check the key ID against an independent trusted record. Select the **.ipk**. The checker verifies the signed package list and the file's size and SHA-256 locally. It does not connect to the router. Anyone able to replace the checker can change its behaviour, so keep it in a trusted location.
-3. Only if the stock panel supports local IPK installation, choose that IPK. Do not submit it to Firmware Upgrade, Restore or an unrelated import page. If the panel only lists known packages and offers no trusted private source option, the first GUI-only install remains blocked on that firmware. No package feeds or global trust settings are changed by Wirehound.
-4. After installation, reload the Admin Panel and check **Applications → Wirehound**. Monitoring starts disabled. Verify the update key ID. The initial private build carries the verification key. The earlier unsigned preview lacks this import feature.
+1. Check firmware and `opkg print-architecture`. The tested Slate AX 4.8.5 label was `aarch64_cortex-a53_neon-vfpv4`. Other versions can differ.
+2. Open a trusted **Check-installer.html** in a browser supporting Web Crypto Ed25519. Verify its key ID independently and choose the IPK. The checker verifies the signed list, size, and digest locally.
+3. Use [Applications → Plug-ins](https://docs.gl-inet.com/router/en/4/interface_guide/plugins/) if local uploads are supported or follow [manual SSH installation](../START-HERE.md#manual-installation). Never use Firmware Upgrade or Restore.
+4. Refresh **Applications → Wirehound** and verify the update key ID. Fresh installs start disabled.
 
 ## Subsequent releases
 
 Choose **Private updates → Import update**, select a newer matching **.whupdate**, review the signed version and size, then choose **Install update**. Keep the device powered and the page open. Once installed, refresh the panel and check status, settings and version. Updates restart monitoring. The running firmware and other plugins are outside the update.
 
-The importer uses GL SDK4 admin RPC and the router's usign and opkg. Its key is scoped to Wirehound. It checks the signature, exact package and architecture, increasing version, declared length and available temporary space. It accepts up to 16 MiB in 24 KiB chunks, checks offsets and verifies the final digest before installation. An offline opkg dry run precedes the local install. There is no scheduled polling. A partially transferred file can remain in RAM until the next import or reboot. The importer rejects downgrades. Retain a known-good installer and a supported recovery path. Automatic binary rollback is not implemented.
+The GL SDK4 importer checks signature, architecture, increasing version, length, space, offsets, digest, and an offline opkg dry run. The 16 MiB limit applies to each update. Transfers use 24 KiB chunks. Partial uploads may remain in RAM until the next import or reboot. No scheduled polling, downgrades, or automatic binary rollback. Keep a known-good installer and recovery path.
 
 ## Maintaining the private feed
 
-On the build machine only, retain an encrypted backup of the dedicated signing directory outside the checkout. Never copy the private key to the router, release folder, source control or a web server. For a new independent installation only, create a new usign keypair once in a private directory with mode 0700 and files with mode 0600. Replacing the key breaks update continuity for existing installations.
+Keep an encrypted backup of the existing usign keys outside the checkout. Create a keypair only for a new installation. Changing keys breaks existing updates. Use directory mode 0700 and file mode 0600. Never distribute the private key.
 
-For each new release increment VERSION in packaging/openwrt/build.py. Run from the repository root with the existing key directory and OpenWrt usign available.
+Increment `VERSION` in `packaging/openwrt/build.py`. From the repository root, select the required targets.
 
 ```sh
-python3 packaging/openwrt/feed.py arm_cortex-a7 aarch64_cortex-a53 x86_64
+python3 packaging/openwrt/feed.py aarch64_cortex-a53_neon-vfpv4 x86_64
 ```
 
-The default key directory is ~/.local/share/wirehound-signing with feed.key and feed.pub. Each release under dist/private-feed has a separate directory per architecture. The builder refuses to overwrite a release. It produces an IPK, Packages, Packages.gz, Packages.sig, feed.pub, SHA256SUMS, an offline installer checker and the single-file update. The signed index is the same uncompressed Packages document used by opkg and by the private import file. Only the public key is embedded.
+Keys default to `~/.local/share/wirehound-signing/{feed.key,feed.pub}`. Under `dist/private-feed`, each new architecture directory contains the IPK, signed index, public key, checksums, offline checker, and update file. Existing directories are refused.
 
 ## Repeat the lab tests
 

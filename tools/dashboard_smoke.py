@@ -6,6 +6,7 @@ import subprocess
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
+from settings_nav import close_settings, settings_panel
 
 root = Path(__file__).resolve().parents[1]
 binary = os.getenv("WIREHOUND_DEMO", root/"bin/signaturedemo")
@@ -58,12 +59,13 @@ try:
                       bounds(d).bottom<=bounds(next).top+1 && d.scrollWidth<=d.clientWidth+1;
                 }"""), (width,expanded)
         nav=lambda tab: page.locator(f'.main-nav a[href="#{tab}"]').click()
-        nav("settings")
+        settings_panel(page, "alerts", "#edit-watch")
         page.locator("#edit-watch").click()
         for country in ("HK","AU"):
             page.locator(f'#watch-list input[value="{country}"]').check()
         page.locator("#watch-save").click()
         expect(page.locator("#watch-dialog")).to_be_hidden()
+        close_settings(page)
         nav("overview")
         page.locator('#ranges [data-span="minute"]').click()
         pin=page.locator('#global .pin[href*="country=HK"]')
@@ -101,6 +103,13 @@ try:
         query=parse_qs(urlsplit(response.value.url).query)
         assert query['country']==['HK'] and query['from'] and query['to']
         expect(page.locator("#flow-scope")).to_contain_text("HK")
+        chip=page.locator('#flow-country')
+        expect(chip).to_contain_text('Hong Kong (HK)')
+        with page.expect_response(lambda r:'/api/v1/local?' in r.url and 'country=' not in r.url and 'from=' in r.url) as cleared:
+            chip.click()
+        params=parse_qs(urlsplit(cleared.value.url).query)
+        assert params['from']==query['from'] and params['to']==query['to']
+        expect(chip).to_be_hidden()
         nav("analytics")
         expect(page.locator('#hour-apps .hour-app').first).to_be_visible(timeout=15000)
         for width in [1440,375]:

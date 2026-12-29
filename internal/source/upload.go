@@ -17,9 +17,24 @@ type uploadWatch map[netip.Addr]*uploadRing
 
 var excluded = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("198.51.100.0/24"), netip.MustParsePrefix("203.0.113.0/24"), netip.MustParsePrefix("2001:db8::/32")}
 
+// PublicUploadPeer excludes local, multicast, and special-use addresses
+// from upload notices. Callers must separately establish outbound direction.
+func PublicUploadPeer(dst netip.Addr) bool {
+	dst = dst.Unmap()
+	if dst.IsPrivate() || !dst.IsGlobalUnicast() {
+		return false
+	}
+	for _, n := range excluded {
+		if n.Contains(dst) {
+			return false
+		}
+	}
+	return true
+}
+
 func (w *uploadWatch) observe(f capture.Frame, t time.Time, nets []netip.Prefix) bool {
 	dst := f.Dst.Unmap()
-	if dst.IsPrivate() || !dst.IsGlobalUnicast() {
+	if !PublicUploadPeer(dst) {
 		return false
 	}
 	local := false
@@ -31,11 +46,6 @@ func (w *uploadWatch) observe(f capture.Frame, t time.Time, nets []netip.Prefix)
 	}
 	if !local {
 		return false
-	}
-	for _, n := range excluded {
-		if n.Contains(dst) {
-			return false
-		}
 	}
 	if *w == nil {
 		*w = make(uploadWatch)

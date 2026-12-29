@@ -41,6 +41,40 @@ func (d fixture) ReadBlock() ([]byte, uint32, error) {
 		return d.block, 0, nil
 	}
 }
+
+// Synthetic observations for the privacy UI test. The bytes are consumed
+// by the in-memory reader only. No name resolution or socket is involved.
+func privacyExamples(b *bytes.Buffer) {
+	add := func(device, peer byte, port uint16, payload []byte) {
+		frame := make([]byte, 54+len(payload))
+		copy(frame[6:12], []byte{2, 0, 0, 0, 1, device})
+		frame[12] = 8
+		ip, tcp := frame[14:], frame[34:]
+		ip[0], ip[8], ip[9] = 0x45, 64, 6
+		binary.BigEndian.PutUint16(ip[2:], uint16(len(ip)))
+		copy(ip[12:], []byte{192, 168, 1, device, 198, 51, 100, peer})
+		binary.BigEndian.PutUint16(tcp, 51000)
+		binary.BigEndian.PutUint16(tcp[2:], port)
+		tcp[12], tcp[13] = 0x50, 0x18
+		copy(tcp[20:], payload)
+		boardFrame(b, frame)
+	}
+	const fields = "lat=12.34567&lon=-8.76543&idfa=00000000-0000-4000-8000-000000000001&appbundle=test.invalid.sample&device_model=Sample12&os_version=14.1&screenwidth=360&screenheight=720&device_language=en"
+	add(22, 41, 80, []byte("GET /example?"+fields+" HTTP/1.1\r\nHost: o.isx.unity3d.com\r\n\r\n"))
+	const body = `{"ifv":"11111111-1111-4111-8111-111111111111","cip":"203.0.113.44","ct":2,"car":"Sample Carrier"}`
+	add(22, 41, 80, []byte(fmt.Sprintf("POST /example HTTP/1.1\r\nHost: o.isx.unity3d.com\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s", len(body), body)))
+	add(22, 42, 80, []byte("GET / HTTP/1.1\r\nHost: impression.appsflyer.com\r\n\r\n"))
+	const host = "configv2.unityads.unity3d.com"
+	hello := make([]byte, 52)
+	hello[0], hello[1], hello[5], hello[9], hello[45], hello[48] = 22, 3, 1, 3, 2, 1
+	hello[51] = byte(len(host) + 9)
+	hello = append(hello, 0, 0, 0, byte(len(host)+5), 0, byte(len(host)+3), 0, 0, byte(len(host)))
+	hello = append(hello, host...)
+	binary.BigEndian.PutUint16(hello[3:], uint16(len(hello)-5))
+	binary.BigEndian.PutUint16(hello[7:], uint16(len(hello)-9))
+	add(20, 43, 443, hello)
+}
+
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -142,6 +176,9 @@ func run() error {
 			leaseExample(&b, byte(20+i), name)
 		}
 	}
+	if len(os.Args) == 2 && os.Args[1] == "--privacy" {
+		privacyExamples(&b)
+	}
 	if len(os.Args) == 2 && os.Args[1] == "--showcase" {
 		for i, name := range []string{"media-server", "photo-vault", "home-hub", "kitchen-tv", "lab-host", "build-vm", "backup-vm"} {
 			leaseExample(&b, byte(23+i), name)
@@ -185,6 +222,7 @@ func run() error {
 		}
 	}
 	m := source.Monitor{Dataset: s.ReceiverDataset, Scope: "lan", Interface: s.MonitorInterface, Limit: s.Limits.Records, Reader: fixture{b.Bytes(), ctx}, Rules: s.PacketRules, Directory: previewLabels{s.Directory}}
+	m.CheckAdFields = st.CheckAdFields
 	if path := os.Getenv("WIREHOUND_PLUGIN_CATALOG"); path != "" {
 		pm, e := plugins.Open(path, dir, nets, s.Directory, st.LiveAlerts(s.ReceiverDataset, "lan"))
 		if e != nil {

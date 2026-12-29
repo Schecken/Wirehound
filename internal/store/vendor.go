@@ -32,11 +32,25 @@ func manufacturer(address string) string {
 	return name
 }
 
+// Both diagram readers can combine observations before and after an IP
+// reassignment. A name or device type from one record cannot label both.
+func identifyHost(h *model.LocalHost, mac, role, hint string, mixed bool) {
+	if mixed {
+		h.MixedHardware = true
+		h.Name, h.Icon, h.Evidence = "", "device", "Multiple hardware addresses seen at this IP"
+		return
+	}
+	h.MAC = mac
+	h.Icon, h.Evidence = localIcon(role, hint)
+	hardwareHint(h)
+}
+
 func hardwareHint(h *model.LocalHost) {
 	vendor := manufacturer(h.MAC)
 	if vendor == "" {
 		return
 	}
+	h.Manufacturer = vendor
 	if h.Icon == "device" && !strings.Contains(h.Evidence, "conflicting") {
 		v := strings.ToLower(vendor)
 		for _, rule := range []struct{ prefix, kind string }{

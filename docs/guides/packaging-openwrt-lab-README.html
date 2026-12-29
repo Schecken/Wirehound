@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Private stock OpenWrt feeds · Wirehound</title><link rel="stylesheet" href="guide.css">
+<header><a href="../index.html"><img src="hound.svg" alt="" width="35"> Wirehound</a>
+<a href="index.html">Guides</a><a href="../index.html#start">Get started</a></header>
+<main><nav><a href="index.html">← All guides</a><div class="toc"><a href="#prepare-a-snapshot">Prepare a snapshot</a><a href="#serve-and-update-the-snapshot">Serve and update the snapshot</a><a href="#guest-configuration">Guest configuration</a><a href="#repeat-first-run-acceptance">Repeat first-run acceptance</a><a href="#repeat-management-acceptance">Repeat management acceptance</a><a href="#guest-restart-checks">Guest restart checks</a><a href="#restoring-the-managed-test-guests">Restoring the managed test guests</a></div><details><summary>On this page</summary><a href="#prepare-a-snapshot">Prepare a snapshot</a><a href="#serve-and-update-the-snapshot">Serve and update the snapshot</a><a href="#guest-configuration">Guest configuration</a><a href="#repeat-first-run-acceptance">Repeat first-run acceptance</a><a href="#repeat-management-acceptance">Repeat management acceptance</a><a href="#guest-restart-checks">Guest restart checks</a><a href="#restoring-the-managed-test-guests">Restoring the managed test guests</a></details></nav><article><h1 id="private-stock-openwrt-feeds">Private stock OpenWrt feeds</h1>
+<p>Serve only the matching directory on each guest’s simulated WAN. Keep the lab isolated from physical networks. The example IP belongs to the test network.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Guest firmware</th>
+<th>Directory</th>
+<th>Index</th>
+<th>Trust file</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>24.10 x86-64</td>
+<td><code>24.10-x86_64</code></td>
+<td><code>Packages.gz</code> and <code>Packages.sig</code></td>
+<td>usign public key named by fingerprint</td>
+</tr>
+<tr>
+<td>25.12 x86-64</td>
+<td><code>25.12-x86_64</code></td>
+<td><code>packages.adb</code></td>
+<td><code>wirehound-x86_64.pem</code></td>
+</tr>
+<tr>
+<td>25.12 ARMv8</td>
+<td><code>25.12-aarch64_generic</code></td>
+<td><code>packages.adb</code></td>
+<td><code>wirehound-aarch64_generic.pem</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Only the two stock packages are hosted in each directory. Keep GL.iNet packages separate. HTTP is confined to each isolated segment. The client checks the signed index and the package hashes. Anyone on that segment could read the files. Do not bridge these networks to a physical interface.</p>
+<p>See the <a href="packaging-openwrt-lab-INSTALL.html">automated installer</a> for the verified download, supported targets and package lifecycle commands.</p>
+<h2 id="prepare-a-snapshot">Prepare a snapshot</h2>
+<p><strong>Build both formats from the same checkout.</strong> The <a href="packaging-openwrt-README.html">stock builds</a> and feed builder read <code>PKG_VERSION</code> and <code>PKG_RELEASE</code> from <code>packaging/openwrt/sdk/Makefile</code>. Revision 14 produces IPK <code>1.0.0-14</code> and APK <code>1.0.0-r14</code>. Rebuild both core and LuCI for each target after a revision change. Never rename old packages. GL.iNet has its own release number and feed.</p>
+<p>Keep lab keys under <code>~/.local/share/wirehound-lab-signing</code> outside the checkout (directory 0700, private files 0600). Use a dedicated usign pair (<code>opkg.key</code>, <code>opkg.pub</code>) and one P-256 pair per APK architecture (<code>ARCH.key</code>, <code>ARCH/lab.pem</code>). Preserve keys across upgrades. Never use production or temporary SDK keys.</p>
+<p>For matching releases only, run from the repository root with a new destination.</p>
+<pre><code class="language-sh">python3 packaging/openwrt/lab/prepare.py \
+  --x86 /path/to/x86-64-sdk --arm /path/to/armv8-sdk \
+  dist/lab-candidate
+(cd dist/lab-candidate &amp;&amp; sha256sum -c SHA256SUMS)
+</code></pre>
+<p>The script generates <code>install.sh</code>, checks package metadata, signs and verifies indexes, and exports public keys to <code>trust/</code>. Keep <code>update.txt</code> and <code>update.txt.sig</code> at each feed root. They bind the target and version to the package and index hashes. Guests must verify signatures. Only the SDK index builder accepts unsigned local artifacts.</p>
+<p>LuCI uses <code>/etc/wirehound-installer/manager.sh</code>. Changing installer logic or trust keys requires a separately verified installer over SSH.</p>
+<h2 id="serve-and-update-the-snapshot">Serve and update the snapshot</h2>
+<ol>
+<li>Transfer by authenticated SSH to private staging. Compare manifests and run <code>sha256sum -c SHA256SUMS</code>.</li>
+<li>Place the three package directories in a new root-owned directory under <code>/srv/wirehound-lab/</code>. Use 0644 files and 0755 directories. Keep manifests, trust files, and keys outside served trees. Add <a href="packaging-openwrt-lab-INSTALL.html#compatibility-and-release-preparation">versioned releases</a>.</li>
+<li>Atomically switch one numeric guest symlink at a time to its matching directory. Restart <a href="files/packaging/openwrt/lab/wirehound-feed@.service">wirehound-feed@ID.service</a> and check discovery and downloads. Reverting a link restores availability only. Keep the previous release.</li>
+<li>For new guests, wait for <code>wirehound-lab.service</code> to create <code>/run/netns/wh&lt;ID&gt;1</code>, then run <code>systemctl enable --now wirehound-feed@ID.service</code>. Substitute the guest ID. Verify the listener with <code>ip netns exec wh&lt;ID&gt;1 ss -lnt</code>. It must be absent from host <code>ss -lnt</code>.</li>
+</ol>
+<h2 id="guest-configuration">Guest configuration</h2>
+<p>Install the matching public key through the authenticated lab management channel. Verify it against the build workstation. A package manager trust key can authorize other packages too, so keep lab keys on isolated guests only. The default distribution feeds stay intact. Public mirror refreshes may fail in the isolated lab. Use the commands below for private-only refreshes.</p>
+<h3 id="openwrt-2512">OpenWrt 25.12</h3>
+<p>Put the matching public PEM in <code>/etc/apk/keys/</code>. The file <code>/etc/apk/repositories.d/wirehound.list</code> contains one line.</p>
+<pre><code class="language-text">http://198.51.100.2:8181/packages.adb
+</code></pre>
+<pre><code class="language-sh">repo=/etc/apk/repositories.d/wirehound.list
+apk --repositories-file "$repo" --force-refresh update
+apk --repositories-file "$repo" policy wirehound luci-app-wirehound
+</code></pre>
+<h3 id="openwrt-2410">OpenWrt 24.10</h3>
+<p>Put the public key under its fingerprint in <code>/etc/opkg/keys/</code>. The file <code>/etc/opkg/wirehound.conf</code> contains one line.</p>
+<pre><code class="language-text">src/gz wirehound http://198.51.100.2:8181
+</code></pre>
+<pre><code class="language-sh">d=$(mktemp -d) || exit 1
+ln -s /etc/opkg/wirehound.conf "$d/wirehound.conf"
+OPKG_CONF_DIR="$d" opkg update
+rm "$d/wirehound.conf"
+rmdir "$d"
+opkg list | grep wirehound
+</code></pre>
+<p>Package installation and upgrades stay manual. Review <a href="packaging-openwrt-README.html#upgrades-and-rollback">recovery and upgrade instructions</a> first. Recheck keys, feed paths and package format after a firmware change.</p>
+<h2 id="repeat-first-run-acceptance">Repeat first-run acceptance</h2>
+<p>Use a disposable clone per profile with no previous Wirehound settings. Follow <a href="packaging-openwrt-lab-INSTALL.html">the installer guide</a> without <code>--start</code>. Run <code>sh test-wizard.sh</code> inside the guest to check server-side rejection and unchanged settings. Port 8898 must be free for its brief loopback-only test listener.</p>
+<p>On a fresh guest, <strong>Services → Wirehound</strong> should open the setup wizard before any traffic is recorded.</p>
+<p><a href="files/docs/showcase/guide/setup-luci.png" title="Open full-size screenshot"><img alt="LuCI showing the first of six setup steps on a test guest" loading="lazy" src="files/docs/showcase/guide/setup-luci.png"/></a></p>
+<p>On a workstation with Playwright, pass an authenticated, English-language LuCI page at <strong>Services → Wirehound</strong> to <code>await require('./test-wizard.cjs')(page, options)</code>. This starts monitoring on port 8789. Use a fresh clone for each case. Password tests generate a disposable random password. The test does not print or save it.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Profile</th>
+<th>Options</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Main x86-64</td>
+<td><code>{ password: true, defer: true }</code></td>
+</tr>
+<tr>
+<td>24.10 with dedicated ext4 drive mounted at <code>/mnt/lab</code></td>
+<td><code>{ volume: 'lab' }</code></td>
+</tr>
+<tr>
+<td>256 MiB, 390 px browser width</td>
+<td><code>{ lowMemory: true }</code></td>
+</tr>
+<tr>
+<td>ARM64</td>
+<td><code>{ password: true }</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Check the service is enabled, compare the original network, DHCP and firewall configuration hashes, and verify forwarding across the isolated guest. Confirm router-only access refuses LAN connections. Retire the disposable clones after the run.</p>
+<h2 id="repeat-management-acceptance">Repeat management acceptance</h2>
+<p>Install a managed pair with monitoring enabled on each disposable clone. Serve the next signed snapshot with both releases retained. From an authenticated Playwright page on Services → Wirehound, run <code>await require('./test-management.cjs')(page, '1.0.0-r7', '1.0.0-r8')</code> for APK. Use <code>1.0.0-7</code> and <code>1.0.0-8</code> for IPK. The test upgrades, verifies the current version, rolls back and reapplies. Compare saved configuration hashes, check boot enablement and test forwarding afterwards.</p>
+<h2 id="guest-restart-checks">Guest restart checks</h2>
+<p>Use disposable guests only. Keep all probe results in a private directory outside the checkout or under ignored logs. Do not record the UCI verifier, dashboard codes or SSH keys.</p>
+<ol>
+<li>Before a guest restart, save checksums of the Wirehound, network, DHCP and firewall configuration files, the installer receipt and the local installer. Record the guest boot ID. For mounted history, record the inode of the database on the dedicated drive.</li>
+<li>Restart the guest. Verify the boot ID changed, compare the checksums, check the init service and run <code>ubus call wirehound.manage health</code>. Verify the expected LAN access, a signed update check and a byte-for-byte transfer across the isolated guest.</li>
+<li>With a deliberately unmounted drive, check monitoring stays stopped and no replacement database appears in RAM or on root storage. Remount the original drive, restart Wirehound and verify the same database inode and responsive dashboard.</li>
+<li>Separately test a running instance with boot startup disabled on both package managers. Use a compatible verified guarded installer for rollback and upgrade. Verify the service is still running and <code>/etc/init.d/wirehound enabled</code> is still false after each operation.</li>
+</ol>
+<h2 id="restoring-the-managed-test-guests">Restoring the managed test guests</h2>
+<p>Guest images, credentials and traffic data belong in protected storage outside Git. The private archive has an offline VMA and a separate history and settings tar file per guest. A disk image alone omits RAM history.</p>
+<ol>
+<li>Verify the archive checksum manifest and the VMA files. Confirm the target IDs and isolated bridges are unused. Restore only onto isolated networks, with the ARM64 direct-boot kernel available at the configured location.</li>
+<li>Restore the private feed paths, including the actual previous revision. Check the network and feed units before starting the guests. Do not attach any test link to a physical LAN.</li>
+<li>With monitoring stopped, retain the restored disk configuration and compare it to the archived settings. Preserve any newer history separately. Restore the archived Wirehound data directory under <code>/tmp</code> with its original numeric owners and permissions. Check database integrity and restart monitoring. A later reboot clears RAM history again.</li>
+<li>Verify the managed revision, dashboard, update check and rollback prompt. Revision 3 predates the managed LuCI controls. Returning from that version requires SSH and a verified installer.</li>
+</ol>
+<p>The four original guests were a one-time supervised migration. Their package payloads and previous revision were known. The general installer still refuses to take over an unknown manual installation.</p><footer><a href="index.html">All guides</a><a href="#">Back to top ↑</a></footer></article></main></html>

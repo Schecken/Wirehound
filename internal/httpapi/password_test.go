@@ -69,12 +69,24 @@ func TestSlatePassword(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 	c := w.Result().Cookies()[0]
-	if !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || request("/app.js", "", c).Code != 200 {
+	if !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode {
 		t.Fatal("secure session")
 	}
+	assets := map[string]string{"/app.js": "text/javascript", "/settings.js": "text/javascript", "/settings.css": "text/css", "/privacy.js": "text/javascript", "/privacy.css": "text/css", "/behaviour.css": "text/css"}
+	for path, mime := range assets {
+		got := request(path, "", c)
+		if got.Code != 200 || got.Body.Len() == 0 || got.Header().Get("Content-Type") != mime {
+			t.Errorf("missing or mistyped embedded asset %s", path)
+		}
+		if request(path, "", nil).Code != 401 {
+			t.Errorf("%s accessible before sign-in", path)
+		}
+	}
 	h.now = func() time.Time { return time.Now().Add(25 * time.Hour) }
-	if request("/app.js", "", c).Code != 401 {
-		t.Fatal("expired session")
+	for path := range assets {
+		if request(path, "", c).Code != 401 {
+			t.Errorf("%s accessible after session expired", path)
+		}
 	}
 	h.lan.password.window = h.now().Add(time.Minute)
 	h.lan.password.attempts = 6

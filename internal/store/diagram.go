@@ -250,11 +250,7 @@ func historicalDiagram(ctx context.Context, tx *sql.Tx, q model.LocalQuery, tabl
 		}
 		v := hosts[k]
 		h := model.LocalHost{Scope: k.scope, Address: k.addr, Name: v.name, Active: v.active, LastSeen: time.Unix(0, v.last).UTC()}
-		if !v.conflict {
-			h.MAC = v.mac
-		}
-		h.Icon, h.Evidence = localIcon(v.role, v.hint)
-		hardwareHint(&h)
+		identifyHost(&h, v.mac, v.role, v.hint, v.conflict)
 		out.Hosts = append(out.Hosts, h)
 	}
 	pk := slices.Collect(maps.Keys(links))

@@ -13,6 +13,7 @@ import (
 type Applications struct {
 	dnsSessions     map[webKey]sessionName
 	udpNames        map[webKey]sessionName
+	dnsOrigins      map[key]*entry
 	dnsSweep        time.Time
 	pending         map[fragmentKey]fragment
 	sweepAt         time.Time
@@ -20,13 +21,13 @@ type Applications struct {
 	Resolver        *resolver.Feed
 	FeedUnavailable bool
 	rules           map[string][2]string
-	flows           map[webKey]entry
+	flows           map[webKey]quicFlow
 	next            time.Time
 	budget          int
 }
 
 func NewSessions() *Applications {
-	return &Applications{dnsSessions: make(map[webKey]sessionName), rules: make(map[string][2]string), flows: make(map[webKey]entry)}
+	return &Applications{dnsSessions: make(map[webKey]sessionName), rules: make(map[string][2]string), flows: make(map[webKey]quicFlow)}
 }
 func NewApplications(raw []byte) (*Applications, error) {
 	a := NewSessions()
@@ -128,13 +129,72 @@ var additionalDomains = map[string][2]string{
 }
 
 type sessionName struct {
-	entry
+	origin *entry
+	until  time.Time
 	reason string
+}
+
+const (
+	maxTCPNames = 4096
+	maxUDPNames = 1024
+)
+
+// Each session keeps its own port pair and expiry. The shared origin only
+// revokes hints: if a conflicting DNS answer comes and goes while a socket
+// is quiet, it must not regain the old name. No scans on the DNS hot path.
+func (a *Applications) rememberName(cache map[webKey]sessionName, id webKey, name, reason string, until time.Time) {
+	if a.dnsOrigins == nil {
+		a.dnsOrigins = make(map[key]*entry)
+	}
+	origin := a.dnsOrigins[id.key]
+	if origin == nil || origin.name != name {
+		if origin == nil && len(a.dnsOrigins) >= maxTCPNames+maxUDPNames {
+			return
+		}
+		origin = &entry{name, until}
+		a.dnsOrigins[id.key] = origin
+	}
+	if until.After(origin.until) {
+		origin.until = until
+	}
+	cache[id] = sessionName{origin, until, reason}
+}
+
+func (a *Applications) continueName(l *Labels, cache map[webKey]sessionName, id webKey, t time.Time, lifetime time.Duration, suffix string, ambiguous bool) {
+	v, ok := cache[id]
+	if !ok {
+		return
+	}
+	remaining := v.until.Sub(t)
+	if remaining <= 0 {
+		delete(cache, id)
+		return
+	}
+	if ambiguous || v.origin == nil || v.origin != a.dnsOrigins[id.key] || l.Domain != "" && l.Domain != v.origin.name {
+		// Keep the occupied tuple until its existing deadline. Forgetting
+		// it would let a fresh, unrelated address lookup name this socket.
+		if v.origin != nil {
+			v.origin = nil
+			cache[id] = v
+		}
+		l.Domain = ""
+		l.Reason = strings.Replace(l.Reason, " DNS answer", "", 1)
+		l.Reason = strings.Replace(l.Reason, " Pi-hole · DNS association", "", 1)
+		return
+	}
+	if l.Domain == "" {
+		l.Domain = v.origin.name
+		l.Reason += v.reason + suffix
+	}
+	if remaining < lifetime/2 {
+		a.rememberName(cache, id, v.origin.name, v.reason, t.Add(lifetime))
+	}
 }
 
 // Bind a DNS hint only on the outbound SYN. Renew it while that same scoped
 // connection is active, without extending the DNS record for other sockets.
-func (a *Applications) sessionDNS(l *Labels, k key, down bool, src, dst int, b []byte, t time.Time) {
+func (a *Applications) sessionDNS(l *Labels, k key, down bool, src, dst int, b []byte, t time.Time, ambiguous bool) {
+	const lifetime = 4 * time.Minute
 	if down {
 		src, dst = dst, src
 	}
@@ -143,58 +203,58 @@ func (a *Applications) sessionDNS(l *Labels, k key, down bool, src, dst int, b [
 	}
 	a.sweepNames(t)
 	id := webKey{k, src, dst}
+	if v, ok := a.dnsSessions[id]; ok && v.until.Sub(t) > lifetime {
+		return
+	}
 	if b[13]&4 != 0 || strings.Contains(l.Reason, " SNI") || strings.Contains(l.Reason, " HTTP Host") || strings.Contains(l.Reason, " EVE hostname") {
 		delete(a.dnsSessions, id)
 		return
 	}
 	if !down && b[13]&0x12 == 2 {
 		delete(a.dnsSessions, id)
-		if l.Domain != "" && len(a.dnsSessions) < 4096 {
+		if !ambiguous && l.Domain != "" && len(a.dnsSessions) < maxTCPNames {
 			reason := " DNS answer"
 			if strings.Contains(l.Reason, "Pi-hole") {
 				reason = " Pi-hole · DNS association"
 			}
-			a.dnsSessions[id] = sessionName{entry{l.Domain, t.Add(4 * time.Minute)}, reason}
+			a.rememberName(a.dnsSessions, id, l.Domain, reason, t.Add(lifetime))
 		}
 		return
 	}
 	if b[13]&1 != 0 {
 		defer delete(a.dnsSessions, id)
 	}
-	if v := a.dnsSessions[id]; t.Before(v.until) {
-		if l.Domain != "" && l.Domain != v.name {
-			delete(a.dnsSessions, id)
-			return
-		}
-		if l.Domain == "" {
-			l.Domain = v.name
-			l.Reason += v.reason + " · active TCP"
-		}
-		if v.until.Sub(t) < 2*time.Minute {
-			v.until = t.Add(4 * time.Minute)
-			a.dnsSessions[id] = v
-		}
-	}
+	a.continueName(l, a.dnsSessions, id, t, lifetime, " · active TCP", ambiguous)
 }
 
-// Keep a DNS hint on the same active UDP/443 tuple only. A new long
-// header, ambiguous DNS reply or explicit server name supersedes it.
+// Keep a DNS hint on the same active UDP/443 tuple only. A new Initial,
+// ambiguous DNS reply or explicit server name supersedes it. An outbound
+// Handshake or 0-RTT packet on an existing connection is not an Initial.
 func (a *Applications) udpDNS(l *Labels, k key, down bool, src, dst int, b []byte, t time.Time, ambiguous bool) {
+	const lifetime = 30 * time.Second
 	if down {
 		src, dst = dst, src
 	}
-	if dst != 443 || len(b) < 9 || b[8]&0x40 == 0 {
+	if dst != 443 {
+		return
+	}
+	id := webKey{k, src, dst}
+	if v, ok := a.udpNames[id]; ok && v.until.Sub(t) > lifetime {
+		return
+	}
+	if strings.Contains(l.Reason, "QUIC SNI") {
+		delete(a.udpNames, id)
+		return
+	}
+	if len(b) < 9 || b[8]&0x40 == 0 {
 		return
 	}
 	a.sweepNames(t)
-	id := webKey{k, src, dst}
-	if ambiguous || strings.Contains(l.Reason, "QUIC SNI") {
+	if !down && QUICInitial(b[8:]) {
 		delete(a.udpNames, id)
-		return
-	}
-	if !down && b[8]&0x80 != 0 {
-		delete(a.udpNames, id)
-		if l.Domain != "" && len(a.udpNames) < 1024 {
+		// The marker can clear a stale hint. Only a complete, supported
+		// Initial with an independent DNS match can establish a new one.
+		if !ambiguous && l.Domain != "" && len(a.udpNames) < maxUDPNames && completeInitial(b) {
 			if a.udpNames == nil {
 				a.udpNames = make(map[webKey]sessionName)
 			}
@@ -202,27 +262,20 @@ func (a *Applications) udpDNS(l *Labels, k key, down bool, src, dst int, b []byt
 			if strings.Contains(l.Reason, "Pi-hole") {
 				reason = " Pi-hole · DNS association"
 			}
-			a.udpNames[id] = sessionName{entry{l.Domain, t.Add(30 * time.Second)}, reason}
+			a.rememberName(a.udpNames, id, l.Domain, reason, t.Add(lifetime))
 		}
 		return
 	}
-	v := a.udpNames[id]
-	if !t.Before(v.until) || l.Domain != "" && l.Domain != v.name {
-		delete(a.udpNames, id)
-		return
-	}
-	if l.Domain == "" {
-		l.Domain = v.name
-		l.Reason += v.reason + " · active UDP"
-	}
-	if v.until.Sub(t) < 15*time.Second {
-		v.until = t.Add(30 * time.Second)
-		a.udpNames[id] = v
-	}
+	a.continueName(l, a.udpNames, id, t, lifetime, " · active UDP", ambiguous)
 }
 
 func (a *Applications) sweepNames(t time.Time) {
 	if !t.Before(a.dnsSweep) {
+		for k, v := range a.dnsOrigins {
+			if !t.Before(v.until) {
+				delete(a.dnsOrigins, k)
+			}
+		}
 		for id, v := range a.dnsSessions {
 			if !t.Before(v.until) {
 				delete(a.dnsSessions, id)

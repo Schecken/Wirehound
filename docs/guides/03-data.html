@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Accounting and persistence · Wirehound</title><link rel="stylesheet" href="guide.css">
+<header><a href="../index.html"><img src="hound.svg" alt="" width="35"> Wirehound</a>
+<a href="index.html">Guides</a><a href="../index.html#start">Get started</a></header>
+<main><nav><a href="index.html">← All guides</a><div class="toc"><a href="#import-one-batch">Import one batch</a><a href="#implemented-limits-and-interpretation">Implemented limits and interpretation</a><a href="#capture-indexing">Capture indexing</a><a href="#explicit-retention">Explicit retention</a><a href="#recording-storage">Recording storage</a><a href="#live-internet-trend">Live Internet trend</a><a href="#device-display-choices">Device display choices</a></div><details><summary>On this page</summary><a href="#import-one-batch">Import one batch</a><a href="#implemented-limits-and-interpretation">Implemented limits and interpretation</a><a href="#capture-indexing">Capture indexing</a><a href="#explicit-retention">Explicit retention</a><a href="#recording-storage">Recording storage</a><a href="#live-internet-trend">Live Internet trend</a><a href="#device-display-choices">Device display choices</a></details></nav><article><h1 id="accounting-and-persistence">Accounting and persistence</h1>
+<p>Wirehound counts settled traffic once. DNS, device labels, and alerts add context without increasing totals. SQLite stores each unsigned 64-bit counter as decimal text. Sum with exact integers to avoid rounding.</p>
+<h2 id="import-one-batch">Import one batch</h2>
+<ol>
+<li>Supply a dataset, 1–64 local CIDRs, and a regular <a href="files/contracts/flow.schema.json">flow file</a>. The local networks stay fixed. The first committed record fixes the accounting source and byte basis. Use unsampled records.</li>
+<li>The importer parses a private, unlinked snapshot. Its SHA-256 digest identifies the resume position. Validation errors roll back the current batch and preserve earlier commits. A corrected file restarts at byte zero.</li>
+<li>Each observation has a receipt. Replaying the same ID and data adds nothing. A conflicting reuse fails. A new source epoch starts a distinct series.</li>
+<li>Compare upload and download separately. Internal and unresolved transfers stay outside Internet rankings. Queries use event end times from the inclusive start to the exclusive end.</li>
+</ol>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Observation</th>
+<th>Effect on settled totals</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Provisional</td>
+<td>Receipt only</td>
+</tr>
+<tr>
+<td>Delta</td>
+<td>Add the stated values once</td>
+</tr>
+<tr>
+<td>Cumulative</td>
+<td>Add the increase since the last valid sample. Count the first value only with a known zero origin.</td>
+</tr>
+<tr>
+<td>Counter decrease, conflicting same-time sample, or update to a closed series</td>
+<td>Quarantine the sample</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="implemented-limits-and-interpretation">Implemented limits and interpretation</h2>
+<ul>
+<li><strong>File</strong> — Nonempty, at most 64 MiB or a quarter of the metadata budget, whichever is smaller. Each line including newline fits 64 KiB.</li>
+<li><strong>Batch</strong> — Up to 128 records, the profile queue limits, or 250 ms, whichever comes first. Commits pause reading. Reserve at least 16 MiB free beyond staging space.</li>
+<li><strong>Time</strong> — UTC ending in <code>Z</code>, up to nine fractional digits, representable as signed 64-bit Unix nanoseconds. Ports apply to TCP, UDP, DCCP, and SCTP.</li>
+<li><strong>Coverage</strong> — A missing baseline, quarantined sample, unresolved direction, or early arrival can mark an interval partial. Complete input alone cannot prove all traffic was captured.</li>
+<li><strong>Identity</strong> — The settled device count uses distinct scoped local addresses. One device can change addresses. The selector lists up to 100 dataset names in lexical order.</li>
+</ul>
+<h2 id="capture-indexing">Capture indexing</h2>
+<p>Use <code>open</code> with a fresh dataset, local networks, and a regular PCAP or PCAPNG file. Keep the original file. SQLite holds frame offsets and hashes, and the reader verifies selected frames against the original. Capture datasets cannot accept flow imports.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>Maximum</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>File</td>
+<td>1 GiB, 500,000 records or blocks</td>
+</tr>
+<tr>
+<td>Interfaces</td>
+<td>1,024</td>
+</tr>
+<tr>
+<td>Frame and block</td>
+<td>262,144 bytes per frame, 1 MiB block buffer</td>
+</tr>
+</tbody>
+</table></div>
+<p>Structural errors, storage failures, or no usable IP records abort the import. Classic PCAP supports either byte order and microsecond or nanosecond timestamps. PCAPNG uses enhanced packet blocks with interface resolution and offset. Times must fit nonnegative signed Unix nanoseconds.</p>
+<p>Ethernet, VLAN, raw IP, and Linux cooked links are supported. Scope includes interface and VLAN. A truncated payload can contribute the IP header’s declared length when the original frame supports it. Fragments count individually. Unsupported, malformed, truncated, and fragmented counts may overlap and flag partial coverage across the file.</p>
+<h2 id="explicit-retention">Explicit retention</h2>
+<p>Run <code>wirehound compact --data-dir DIR --dataset ID</code> to preview cutoffs and counts. Add <code>--apply</code> only after reviewing them and backing up the directory. This permanently removes old detail, including frame locators, without changing original capture files. Cutoffs use the latest receipt time in the dataset and the selected profile. Changing profiles alone leaves existing data intact.</p>
+<p>Each transaction handles at most 256 contributions. Older detail becomes dimension and direction buckets with exact decimal counters. Rows outside summary history expire. Time filters on summaries select bucket starts. Check the displayed resolution before interpreting partial buckets. A range wholly before the expiry boundary returns HTTP 410. Receipts remain for replay protection. Evidence, receipts, policy audit and SQLite free pages can still occupy space. Budget checks can stop intake and compaction cannot guarantee file shrinkage.</p>
+<h2 id="recording-storage">Recording storage</h2>
+<p><code>wirehound record --profile medium --data-dir DIR INPUT</code> is an explicit recording action. INPUT is a regular PCAP or PCAPNG file up to 1 GiB or a dash for a continuous stream on standard input. Wirehound runs without capture privileges. A separately authorised capture helper may supply the stream. Changing the profile alone never starts capture. Lite needs a positive recording.ring_mib override. Medium and Heavy supply 2 GiB and 20 GiB budgets. Only the recorder writes packet data.</p>
+<p>Each invocation has a stream ID. Closed segments carry random IDs, interface mapping, captured time range, frame count, length and SHA-256 in a private JSON manifest. Frames rotate at the next packet crossing the specified event-time interval, before 4 MiB or 4,096 frames, and at end of stream. An idle open segment remains invisible until closure. PCAPNG enhanced packet blocks are supported. Simple and obsolete blocks count as unsupported. Wirehound does not infer unobserved upstream packet losses.</p>
+<p>The active ring holds up to <code>--files</code> closed segments, 1–1,024, and enforces its byte ceiling on publication. A temporary segment and manifest need additional space during publication. Free space must cover staging and a 16 MiB reserve. A single writer lock is independent of SQLite. Only the manifest lists closed segments. If interrupted publication leaves an untracked segment or staging file, stop recording, compare the directory to the manifest, and move orphan files into private storage before restarting.</p>
+<p><code>wirehound ring --data-dir DIR</code> lists segments, oldest accessible time, unavailable IDs and the expired count. Use <code>pin --data-dir DIR --id ID</code> to retain an immutable closed segment outside rotation. All pins share a 64 MiB and 64-segment limit. Use <code>unpin</code> with the same options to return a segment to normal rotation on the next publication. Pin actions and downloads are recorded in two rotating local audit files of approximately 1 MiB each. No payload is logged.</p>
+<p>Ring evidence never contributes bytes to accounting. A pin does not copy data off the recording volume. SQLite backups exclude raw captures, pins, the recording manifest and local export audit. Keep separately authorised incident copies if required.</p>
+<h2 id="live-internet-trend">Live Internet trend</h2>
+<p>The <code>dashboard_minute</code> cache holds upload and download totals per active UTC end minute, with no endpoints or packet bodies. It excludes internal traffic, duplicates, and evidence. Its window ends at the latest active minute and covers at most 31 days or the configured history limit, whichever is shorter. No backfill occurs.</p>
+<p>The trend endpoint returns up to 60 whole-network intervals including the current partial minute. Empty strings mean no observations. Device filters do not apply. Reselect a range to refresh or choose <strong>Last minute</strong> for rolling updates.</p>
+<p><a href="files/docs/showcase/guide/trend.png" title="Open full-size screenshot"><img alt="Internet trend with Hour selected and one of 60 intervals observed" loading="lazy" src="files/docs/showcase/guide/trend.png"/></a></p>
+<p><em>Only one minute has a reading in this sample. The remaining intervals have no recorded values.</em></p>
+<h2 id="device-display-choices">Device display choices</h2>
+<p>Browser-only choices are separate for HTTP and HTTPS. Shared edits persist in <code>device-names.json</code> and <code>device-icons.json</code> with 1,024 entries each. Names allow 48 printable characters and 128 UTF-8 bytes. An empty name resets the choice. Keys use dataset, network scope, and an unambiguous MAC address or the IP address. Changing identity may change the key. Overrides leave observed names, traffic, and alert evidence intact.</p>
+<h3 id="live-journal-retention">Live journal retention</h3>
+<p>In direct monitoring mode the metadata limit covers the database, SQLite write-ahead log and shared memory. The monitor asks SQLite to checkpoint and shrink the journal once it reaches 16 MiB or one sixteenth of the configured budget, whichever comes first. Routine maintenance waits up to 200 milliseconds for the dashboard reader slot, then falls back to a passive checkpoint. At the storage limit, Wirehound attempts a bounded checkpoint before rechecking file sizes. A genuinely exhausted budget still stops ingestion. Never remove a WAL file manually. It can contain committed history.</p><footer><a href="index.html">All guides</a><a href="#">Back to top ↑</a></footer></article></main></html>

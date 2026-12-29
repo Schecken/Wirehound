@@ -43,6 +43,7 @@ type inspectorScan struct {
 	used, cursor       time.Time
 	bins               []group
 	sites              map[[2]string]*siteCount
+	names              inspectorNames
 	peers              map[string]*group
 	overflow           group
 	identifiedOverflow big.Int
@@ -93,7 +94,7 @@ func (st *Store) Inspector(ctx context.Context, q model.LocalQuery, span string,
 	if s != nil && !s.result.Pending {
 		s.used = now
 		c.entries = append(c.entries, s)
-		return s.result, nil
+		return s.withProviders(&st.book), nil
 	}
 	if time.Now().Before(c.next) {
 		if s != nil {
@@ -119,6 +120,7 @@ func (st *Store) Inspector(ctx context.Context, q model.LocalQuery, span string,
 			start, end = *q.From, *q.To
 		}
 		s = &inspectorScan{inspectorKey: key, cursor: end, sites: make(map[[2]string]*siteCount)}
+		s.names.list = c.ads
 		s.result = model.InspectorHistory{Start: start, End: end, WindowMinutes: int(width * count / 60), Pending: true, Rounded: rounded}
 		if rounded {
 			s.result.WindowMinutes = int((end.Truncate(time.Minute).Add(time.Minute).Sub(start)) / time.Minute)
@@ -184,7 +186,15 @@ func (st *Store) Inspector(ctx context.Context, q model.LocalQuery, span string,
 		c.entries = c.entries[1:]
 	}
 	c.entries = append(c.entries, s)
-	return s.result, nil
+	return s.withProviders(&st.book), nil
+}
+
+// A cached ledger can outlast an estimate or receive a late conflict.
+// Attach the current projection only to a private response copy.
+func (s *inspectorScan) withProviders(b *dailyBook) model.InspectorHistory {
+	r := s.result
+	r.ProbableProviders = b.inspectorProviders(s)
+	return r
 }
 
 func (s *inspectorScan) step(ctx context.Context, st *Store, width int64, align time.Duration) error {
@@ -306,7 +316,7 @@ func (s *inspectorScan) step(ctx context.Context, st *Store, width int64, align 
 	if s.span == "window" {
 		return s.flowSlice(ctx, tx, from, extra, args, width)
 	}
-	columns := "end_ns,direction,bytes_decimal,domain,service,peer"
+	columns := "end_ns,direction,bytes_decimal,domain," + siteService + ",peer"
 	if apps {
 		columns = "end_ns,direction,bytes_decimal,domain,service,''"
 	}
@@ -394,6 +404,7 @@ func (s *inspectorScan) addUsage(ns, width int64, dir, domain, service, peer str
 	if s.span == "apps" {
 		return
 	}
+	s.names.add(domain, service, dir, n, site == nil, s.sites)
 	g := s.peers[peer]
 	if g == nil && len(s.peers) < 512 {
 		g = &group{name: peer}
@@ -463,7 +474,8 @@ func (s *inspectorScan) finish(ads policy.AdList) {
 	totals.named.Add(&totals.named, &s.identifiedOverflow)
 	r.Usage = totals.result()
 	if s.span != "apps" {
-		r.AdContacts = contactsFor(sites, ads)
+		r.AdCheck = s.names.result(sites, ads)
+		s.names = inspectorNames{}
 	}
 	if s.overflow.total.Sign() > 0 {
 		r.Usage.UnmatchedDomain = ""
@@ -502,7 +514,7 @@ func (s *inspectorScan) finish(ads policy.AdList) {
 // flowSlice keeps one interval-wide view separate from the paginated records.
 // Pair endpoints are normalized to LAN first. Never infer a session direction.
 func (s *inspectorScan) flowSlice(ctx context.Context, tx *sql.Tx, from time.Time, extra string, args []any, width int64) error {
-	rows, err := tx.QueryContext(ctx, `SELECT end_ns,scope,local_addr,peer,direction,bytes_decimal,coalesce(packets_decimal,'0'),coalesce(category,'Unknown'),service,domain,coalesce(port,-1),coalesce(country,'Unknown'),coalesce(source='summary',1),`+protocolLayer+` FROM traffic WHERE dataset=? AND end_ns>=? AND end_ns<? AND direction!='unknown'`+extra, args...)
+	rows, err := tx.QueryContext(ctx, `SELECT end_ns,scope,local_addr,peer,direction,bytes_decimal,coalesce(packets_decimal,'0'),coalesce(category,'Unknown'),`+siteService+`,domain,coalesce(port,-1),coalesce(country,'Unknown'),coalesce(source='summary',1),`+protocolLayer+` FROM traffic WHERE dataset=? AND end_ns>=? AND end_ns<? AND direction!='unknown'`+extra, args...)
 	if err != nil {
 		return err
 	}

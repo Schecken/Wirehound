@@ -20,7 +20,7 @@ import (
 
 const adLimit = 64 << 10
 
-func decodeAds(raw []byte) (policy.AdList, bool) {
+func decodeAds(raw []byte, saved policy.AdList) (policy.AdList, bool) {
 	var list policy.AdList
 	if len(raw) > adLimit || json.Unmarshal(raw, &list) != nil || list == nil || len(list) > 256 {
 		return nil, false
@@ -30,7 +30,12 @@ func decodeAds(raw []byte) (policy.AdList, bool) {
 	}
 	builtin := policy.BuiltinAds()
 	for name, v := range list {
-		if _, ok := builtin[name]; ok || !appdb.ValidDomain(name) || strings.TrimSpace(v.Provider) == "" || len(v.Provider) > 64 || strings.IndexFunc(v.Provider, unicode.IsControl) >= 0 {
+		// A pre-upgrade file may already assign this host. Allow retaining
+		// or removing its original entry, never adding a new override.
+		if _, ok := builtin[name]; ok && (name != policy.GoogleTagHost || saved != nil && saved[name] != v) {
+			return nil, false
+		}
+		if !appdb.ValidDomain(name) || strings.TrimSpace(v.Provider) == "" || len(v.Provider) > 64 || strings.IndexFunc(v.Provider, unicode.IsControl) >= 0 {
 			return nil, false
 		}
 		switch v.Category {
@@ -62,7 +67,7 @@ func (h *server) readAds() (policy.AdList, bool) {
 	if e != nil {
 		return nil, false
 	}
-	return decodeAds(b)
+	return decodeAds(b, nil)
 }
 func (h *server) installAds(list policy.AdList) {
 	if s, ok := h.data.(interface{ ReplaceAdList(policy.AdList) }); ok {
@@ -124,7 +129,7 @@ func (h *server) adServices(w http.ResponseWriter, r *http.Request, origin strin
 			return
 		}
 		b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, adLimit))
-		list, ok = decodeAds(b)
+		list, ok = decodeAds(b, list)
 		if !ok || err != nil {
 			fail(w, 400, "invalid", "Use valid domains, short provider names and up to 256 additions.")
 			return
@@ -142,7 +147,13 @@ func (h *server) adServices(w http.ResponseWriter, r *http.Request, origin strin
 	w.Header().Set("ETag", tag())
 	positive, hit := list.Lookup("check.ad.doubleclick.net")
 	_, falseHit := list.Lookup("notdoubleclick.invalid")
-	reply(w, 200, map[string]any{"Check": hit && !falseHit && positive.Provider != "", "Builtin": policy.BuiltinAds(), "Custom": list, "Pack": json.RawMessage(contracts.AdPrivacy), "Signatures": contracts.AdSignatures})
+	builtin := policy.BuiltinAds()
+	if _, exact := list[policy.GoogleTagHost]; exact {
+		delete(builtin, policy.GoogleTagHost)
+	} else if service, _ := list.Lookup(policy.GoogleTagHost); service != builtin[policy.GoogleTagHost] {
+		delete(builtin, policy.GoogleTagHost)
+	}
+	reply(w, 200, map[string]any{"Check": hit && !falseHit && positive.Provider != "", "Builtin": builtin, "Custom": list, "Pack": json.RawMessage(contracts.AdPrivacy), "Signatures": contracts.AdSignatures})
 }
 
 func savePreferences(dir, name string, list any) error {

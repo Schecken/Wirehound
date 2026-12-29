@@ -5,6 +5,7 @@ import signal
 import tempfile
 import subprocess
 from playwright.sync_api import sync_playwright, expect
+from settings_nav import close_settings, settings_panel
 
 root = Path(__file__).resolve().parents[1]
 samples = tempfile.TemporaryDirectory()
@@ -77,7 +78,7 @@ try:
         expect(page.locator('#global .country-observed,#global .cn-flag')).to_have_count(0)
         for code in ["CN","HK"]:
             expect(page.locator('#global .pin[href*="country='+code+'"]')).to_be_visible()
-        page.locator('.main-nav a[href="#settings"]').click()
+        settings_panel(page, "updates", "#dir-online")
         page.locator("#dir-online").click()
         expect(page.locator("#dir-site")).to_contain_text("https://publisher.invalid/example")
         page.locator("#dir-confirm button[value=cancel]").click()
@@ -90,6 +91,7 @@ try:
         page.locator("#dir-apply").click()
         expect(page.locator("#dir-version")).to_contain_text("Version 2")
         expect(page.locator("#dir-history li")).to_have_count(4)
+        close_settings(page)
         page.locator('.main-nav a[href="#alerts"]').click()
         expect(page.locator("#signatures")).to_be_visible()
         expect(page.locator("#signatures")).to_contain_text("Synthetic outbound UDP")
@@ -128,16 +130,18 @@ try:
             page.locator('#signatures button[value="open"]').first.click()
             expect(page.locator('#alerts')).to_contain_text('Alert reopened')
             page.locator('[data-review-tab="open"]').click()
-            expect(page.locator('#signatures button[value="archived"]').first).to_be_visible()
+            expect(page.locator('#signatures form > button[value="archived"]').first).to_be_visible()
         expect(page.locator("#alerts #rules")).to_have_count(0)
         expect(page.locator("#settings #rules")).to_have_count(1)
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
-        page.locator('.main-nav a[href="#settings"]').click()
+        settings_panel(page, "updates", "#packet-status")
         expect(page.locator("#packet-status")).to_contain_text("Active rules: 5")
-        page.locator('.main-nav a[href="#settings"]').click()
+        close_settings(page)
+        settings_panel(page, "updates", "#disable-rules")
         page.locator("#disable-rules").click()
         page.locator("#packet-confirm button[value=cancel]").click()
-        page.locator('.main-nav a[href="#settings"]').click()
+        close_settings(page)
+        settings_panel(page, "updates", "#packet-status")
         expect(page.locator("#packet-status")).to_contain_text("Active rules: 5")
         def upload(data):
             page.locator("#packet-file").set_input_files({"name":"local.rules","mimeType":"text/plain","buffer":data})
@@ -146,9 +150,10 @@ try:
         expect(page.locator("#packet-feedback")).to_contain_text("unchanged")
         upload(b'alert udp any any -> any any (msg:"Local test"; sid:9111200;)')
         expect(page.locator("#packet-status")).to_contain_text("Active rules: 1")
+        close_settings(page)
         page.locator('.main-nav a[href="#alerts"]').click()
         expect(page.locator("#signatures")).to_contain_text("Local test",timeout=40000)
-        page.locator('.main-nav a[href="#settings"]').click()
+        settings_panel(page, "updates", "#read-rules")
         page.locator("#read-rules").click()
         page.locator("#find-rule").fill("9111200")
         page.locator("#next-rule").click()

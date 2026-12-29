@@ -37,7 +37,8 @@ start_service() {
  profile=/usr/share/wirehound/router.toml
  config_get volume main volume ''
  if [ -n "$volume" ]; then
-   state=$(/usr/libexec/wirehound-volume "$volume") || { logger -t wirehound 'Selected USB storage unavailable. Attach drive and restart Wirehound.'; return 1; }
+   [ "$volume" != @list ] || return 1
+   state=$(/usr/libexec/wirehound-volume "$volume") || { logger -t wirehound 'Selected storage unavailable. Mount and unlock the drive before restarting Wirehound.'; return 1; }
    profile=/usr/share/wirehound/usb.toml
  fi
 	umask 077
@@ -50,6 +51,7 @@ start_service() {
 	procd_set_param command /usr/libexec/wirehound-start monitor --dataset live --scope "$network" \
 		--interface "$device" --local-cidr "$subnet" --uid "$uid" --gid "$gid" \
 		--plugin-dir /usr/share/wirehound/plugins --config "$profile" --data-dir "$state" --listen "127.0.0.1:$port"
+	case "$volume" in luks:*) procd_append_param command --require-encrypted-storage ;; esac
 	procd_set_param env GOMAXPROCS=1 GOMEMLIMIT=48MiB
 	if [ "$access" != loopback ]; then
 		procd_append_param env WIREHOUND_HTTPS_LAN="$addr/${subnet#*/}" WIREHOUND_LAN_MODE="$access"

@@ -46,10 +46,13 @@ func TestSignedUpdates(t *testing.T) {
 	if e != nil || m.active.Load().Version != 1 || len(m.Status().History) != 3 {
 		t.Fatal(e)
 	}
-	l := passive.Labels{MAC: "00:11:22:33:44:55", Domain: "example.test"}
+	l := passive.Labels{MAC: "00:11:22:33:44:55", Domain: "example.test", Reason: " HTTP Host"}
 	m.Enrich(&l, netip.MustParseAddr("2001:db8::3"), "display screen")
 	if l.Country != "DE" || l.ASN != "AS64500" || l.Name != "Kitchen" || l.Service != "Display" || l.Vendor != "Example" || l.Category != "Video" {
 		t.Fatal(l)
+	}
+	if !strings.Contains(l.Reason, "HTTP Host") || !strings.Contains(l.Reason, "configured device") {
+		t.Fatal("configured device hid the hostname source")
 	}
 }
 

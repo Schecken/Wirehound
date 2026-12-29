@@ -1,0 +1,7 @@
+eb18d8833a11cff515227773ad016c1e48ea7e7f97e65678383433674519c2f1  Wirehound-Setup
+30819e0ee1a3f3619fe8bdd7c765542313023c222af840f6d0cf5c84ed24d294  aarch64_cortex-a53_neon-vfpv4/gl/wirehound-gl_1.0.0-7_aarch64_cortex-a53_neon-vfpv4.ipk
+9608fd49ae53610d11dd84a0d9eb08c7ae3ff2692624a006c9126c4c851d5fb1  aarch64_cortex-a53_neon-vfpv4/stock/luci-app-wirehound_1.0.0-14_all.ipk
+9f00eda8cc7788af794792d6e8ff61dbe7d03308202de82d0e0fd465f0c177fc  aarch64_cortex-a53_neon-vfpv4/stock/wirehound_1.0.0-14_aarch64_cortex-a53_neon-vfpv4.ipk
+1acc07e20ec3542152bcf2a99160dfa57a2223d97e03e3f3b87a56bdb8c009d9  x86_64/gl/wirehound-gl_1.0.0-7_x86_64.ipk
+9608fd49ae53610d11dd84a0d9eb08c7ae3ff2692624a006c9126c4c851d5fb1  x86_64/stock/luci-app-wirehound_1.0.0-14_all.ipk
+6faff9071e1a401f7635c0bf9746de2dc45559a8425cc1585b69d80f6aa8721d  x86_64/stock/wirehound_1.0.0-14_x86_64.ipk

@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Using Wirehound · Wirehound</title><link rel="stylesheet" href="guide.css">
+<header><a href="../index.html"><img src="hound.svg" alt="" width="35"> Wirehound</a>
+<a href="index.html">Guides</a><a href="../index.html#start">Get started</a></header>
+<main><nav><a href="index.html">← All guides</a><div class="toc"><a href="#automatic-device-discovery">Automatic device discovery</a><a href="#privacy-and-access">Privacy and access</a><a href="#explore-a-live-network">Explore a live network</a><a href="#identifying-apps-and-services">Identifying apps and services</a><a href="#install-wirehound">Install Wirehound</a><a href="#compare-profiles">Compare profiles</a></div><details><summary>On this page</summary><a href="#automatic-device-discovery">Automatic device discovery</a><a href="#privacy-and-access">Privacy and access</a><a href="#explore-a-live-network">Explore a live network</a><a href="#identifying-apps-and-services">Identifying apps and services</a><a href="#install-wirehound">Install Wirehound</a><a href="#compare-profiles">Compare profiles</a></details></nav><article><h1 id="using-wirehound">Using Wirehound</h1>
+<p><a href="#install-wirehound">Install</a> · <a href="#explore-a-live-network">Dashboard</a> · <a href="#networks-and-groups">Networks</a> · <a href="#advertising-and-analytics">Advertising and analytics</a> · <a href="#follow-the-evidence">Alerts</a> · <a href="#privacy-and-access">Privacy and access</a> · <a href="#compare-profiles">Profiles</a></p>
+<h2 id="automatic-device-discovery">Automatic device discovery</h2>
+<p>Open <strong>Overview</strong> and start a movie on your TV. Wirehound adds devices as it sees their traffic. No scan or app is required. Select a device to see its apps and destinations.</p>
+<p>A name can come from DHCP or a service announced over mDNS. <a href="#arrange-it-your-way">Edit a device</a> to find or change its name. Quiet devices may be missing. Another router can hide several devices behind one address.</p>
+<p><a href="files/docs/showcase/wires.png" title="Open full-size screenshot"><img alt="A home network with a studio, media devices, a home lab and separate guest Wi-Fi" loading="lazy" src="files/docs/showcase/wires.png"/></a></p>
+<h2 id="privacy-and-access">Privacy and access</h2>
+<p>History stays on the monitor and can include names, addresses, times, usage, and alerts. Protect backups and exports too. Packet recording and <a href="11-operator.html#optional-encrypted-storage">encrypted storage</a> start off.</p>
+<p>Use HTTPS with a password for LAN access. Shared modes let everyone on the permitted network change settings. HTTP exposes the session in transit.</p>
+<h3 id="when-can-information-leave-the-device">When can information leave the device?</h3>
+<p>Updates contact publishers, name lookups can reach DNS services, and configured alerts can reach other systems. Review <a href="privacy.html">what each option shares</a> before enabling it.</p>
+<h2 id="explore-a-live-network">Explore a live network</h2>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>I want to…</th>
+<th>Start here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Find an active device</td>
+<td><strong>Overview</strong> → select its icon.</td>
+</tr>
+<tr>
+<td>Explain a spike</td>
+<td><strong>Usage</strong> → choose a period and compare devices, apps, destinations, and transfer directions.</td>
+</tr>
+<tr>
+<td>Trace a connection</td>
+<td><strong>Flows</strong> → filter by network or search for a site. Check both addresses, time, protocol, and size.</td>
+</tr>
+<tr>
+<td>Identify an address</td>
+<td><strong>Investigate</strong> → compare nearby names and network ownership. Several services can share an IP.</td>
+</tr>
+<tr>
+<td>Check a warning</td>
+<td><strong>Alerts</strong> → <strong>Investigate</strong>. Set country watches, exceptions, and upload limits in <strong>Settings</strong>.</td>
+</tr>
+</tbody>
+</table></div>
+<p>In <strong>Usage → Protocols</strong>, ⓘ marks a port-based guess. TCP or UDP alone means the app protocol was unclear. Older intervals may show only totals. Choosing a longer period shows what the monitor retained.</p>
+<p><a href="files/docs/showcase/overview.png" title="Open full-size screenshot"><img alt="Internet activity and destinations in the demo" loading="lazy" src="files/docs/showcase/overview.png"/></a></p>
+<h3 id="find-a-setting">Find a setting</h3>
+<p>Use <strong>Search settings</strong> to find a control. Try “backups” for disk space or “time zone” for the time display. On a phone, use <strong>‹ Settings</strong> to return to the category list.</p>
+<ul>
+<li><strong>Monitoring</strong> shows traffic visibility. A missed packet means Wirehound missed a copy. The router may still have delivered it.</li>
+<li><strong>Storage &amp; history → Monitor health → Run 8 s check</strong> measures dashboard response, CPU, and missed frames, not internet speed.</li>
+<li><strong>Transfer settings</strong> copies diagram or endpoint preferences. Back up history and credentials separately.</li>
+</ul>
+<p><a href="files/docs/showcase/guide/privacy-controls.png" title="Open full-size screenshot"><img alt="Desktop Settings with Privacy and ads selected and controls for providers, watched services, and request checks" loading="lazy" src="files/docs/showcase/guide/privacy-controls.png"/></a></p>
+<p><em>Select Privacy &amp; ads to manage watched services. This demo has readable request checks enabled.</em></p>
+<h3 id="a-day-at-a-glance">A day at a glance</h3>
+<p>Open <a href="daily-report.html">Daily report</a> at the top of the dashboard. Under <strong>Changes</strong>, choose a day for hourly traffic. Today’s upload and download comparison uses the same completed hours on both days. The headline includes the current hour. A dash means a reading is unavailable.</p>
+<p>Use <strong>Apps → How we know</strong> to check identification coverage. Set daily or monthly limits under <strong>Settings → Storage &amp; history → Traffic budgets</strong>.</p>
+<h3 id="follow-the-evidence">Follow the evidence</h3>
+<ol>
+<li>Check the time, device, and destination. For an unusual upload, look for a backup, sync, or file you shared.</li>
+<li>Choose <strong>Investigate → Pin to Investigate</strong>, then <strong>Open flows</strong>. Nearby activity is a clue. <strong>Export page</strong> saves the visible rows as private JSON.</li>
+<li>Choose <strong>Acknowledge</strong> for this occurrence or <strong>Don’t show again</strong> for eligible repeats. Hiding a country watch affects every device. High-priority alerts stay visible.</li>
+<li>Revisit records in <strong>History</strong>. Use <strong>Hidden alerts → Restore</strong> to show a rule again. <a href="heavy-reference.html#alert-management">How matching works</a></li>
+</ol>
+<p>Expand earlier events under the latest match. The <strong>↔</strong> row links rules involving the same two addresses within ten minutes.</p>
+<h3 id="advertising-and-analytics">Advertising and analytics</h3>
+<p>Start with <strong>Overview → Ads &amp; analytics</strong> to see how much traffic had a checkable hostname. Then open <strong>Daily report → Privacy → Device activity</strong>, choose a device, and expand a provider. Compare hosts, times, and bytes with <strong>Provider history</strong>.</p>
+<p>A service match cannot reveal encrypted contents. Possible providers are estimates. A VPN tunnel can hide the final destination. <a href="ad-privacy.html">See how matches and readable request checks work</a>.</p>
+<h3 id="make-an-unfamiliar-address-easier-to-recognise">Make an unfamiliar address easier to recognise</h3>
+<p>When you recognise an app suggested in <strong>Alerts</strong>, tap <strong>Confirm</strong> beside its name. Wirehound remembers the service for that IP on this monitor and shows your label in Flows. If two services share an address, check the observed name. You can remove the label in the alert or in Settings. Confirming a service leaves all alerts on and does not change the evidence.</p>
+<p>Choose <strong>Identify endpoint</strong> in Investigate. Save a website name to recognise the address in Flows, watch an exact address or website for future contact, or mute a country warning. Each choice is separate. A label is your note about the address. Several sites may share it.</p>
+<p><strong>Firewall rules</strong> shows commands you can copy to a Linux or Windows computer to block outbound connections to that IP and undo the block. Wirehound never runs them. Blocking a shared address can interrupt unrelated services.</p>
+<h3 id="where-did-the-traffic-go">Where did the traffic go?</h3>
+<p>Select a country on the map to open <strong>Flows</strong> with that country and period selected. Clear the country with <strong>×</strong> to keep the period. Amber means watched traffic, even after review.</p>
+<h3 id="what-set-off-a-country-alert">What set off a country alert?</h3>
+<p>A match is an observation involving an IP mapped to that country. Replies count too. The location alone tells you little about the operator or risk.</p>
+<ul>
+<li><strong>View → Category</strong> combines similar activity. Expand a destination for sent and received counts. A repeat in another five-minute interval can be part of one connection.</li>
+<li><strong>View → Time</strong> lists open and reviewed records. Check the latest time. An alert can outlast the traffic.</li>
+<li><strong>Time sync</strong> groups likely clock checks on UDP 123. Check your device’s time servers. Leave sync enabled if you recognise them.</li>
+<li><strong>Mark expected</strong> remembers familiar activity in this browser for 30 days. <strong>Exclude expected</strong> filters this view. Changes can bring a match back.</li>
+<li><strong>Mute IP</strong> affects every service sharing that address across devices. Prefer a domain exception if you only recognise one service.</li>
+</ul>
+<p>Use <strong>Investigate → Check nearby apps</strong> for context. High confidence comes from the alert’s own hostname, medium from related activity, and low from indirect clues. None identifies the process that opened a connection.</p>
+<h3 id="arrange-it-your-way">Arrange it your way</h3>
+<p>Right-click or hold a device, or choose <strong>Edit device</strong>. Press <strong>Find name</strong> once. Wirehound checks the observed name first, then can try local DNS and ask the device via mDNS. A manufacturer suggestion can fit several devices. Enter your preferred name, pick an icon, and <strong>Save device</strong>. Review labels after address changes.</p>
+<h4 id="networks-and-groups">Networks and groups</h4>
+<p>The main network starts with loose devices. Each additional configured subnet gets a group when a device appears. A <a href="packaging-opnsense-README.html#guest-network">guest network</a> is optional.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>To…</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Rename a subnet</td>
+<td>Select its header. Clear and save to restore the default.</td>
+</tr>
+<tr>
+<td>Organise manually</td>
+<td>Right-click empty space → <strong>Add group</strong>.</td>
+</tr>
+<tr>
+<td>Regroup loose devices</td>
+<td><strong>Group by subnet</strong> keeps pinned devices and named groups in place. <strong>Restore loose devices</strong> disables automatic grouping for non-guest networks in this browser.</td>
+</tr>
+<tr>
+<td>Place new devices</td>
+<td><strong>Choose default space</strong> and draw a box. Drag to resize, right-click to delete, or use <strong>Undo</strong>.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Names follow the shared diagram when enabled. Layout changes leave routing and traffic filters alone. Longer views may omit local connections. Check <strong>Flows</strong> for retained records.</p>
+<h3 id="see-the-rhythm-of-a-connection">See the rhythm of a connection</h3>
+<p>In the <a href="https://schecken.github.io/Wirehound/">interactive tour</a>, switch from <strong>TV</strong> to <strong>Laptop</strong>. The film downloads in bursts as the player fills its buffer. The backup sends a steady stream in the other direction.</p>
+<p>On your own network, open <strong>Flows</strong> and select a bar to see the transfers behind it. The pattern gives you a clue. Check the destination to see whether it fits.</p>
+<p><a href="files/docs/showcase/flows.png" title="Open full-size screenshot"><img alt="Synthetic one-minute traffic profiles showing streaming, storage, browsing and calls" loading="lazy" src="files/docs/showcase/flows.png"/></a></p>
+<h3 id="look-back-further">Look back further</h3>
+<p>Use <strong>Inspector</strong> for 24 hours, 7 days, or 30 days of available history. On direct monitors with minute summaries, go to <strong>Settings → Storage &amp; history → Daily summaries</strong> for longer retention.</p>
+<ul>
+<li>Choose up to 3,650 days. One year uses at most 45.7 MiB plus filesystem overhead. Saving pauses when space runs low.</li>
+<li><strong>Browse saved days</strong> shows hourly UTC totals and leading devices, apps, and destinations. Up to 30 earlier days can be filled from retained summaries.</li>
+<li>Saving starts off. Turning it off preserves reports. Shortening retention removes older ones. Back up the <code>days-*</code> folder separately.</li>
+</ul>
+<h2 id="identifying-apps-and-services">Identifying apps and services</h2>
+<p>Wirehound reads visible website lookups and names shared when a secure connection starts. It cannot read encrypted pages. <strong>Wirehound Learn</strong> uses local examples to suggest activities when a name is missing. A suggestion or a familiar port alone cannot confirm which app was running.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Optional plugin</th>
+<th>What you get</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Applications</td>
+<td>Matches visible website names to familiar apps.</td>
+</tr>
+<tr>
+<td>nDPI</td>
+<td>Checks small samples for recognisable apps and protocols.</td>
+</tr>
+<tr>
+<td>Athar</td>
+<td>Identifies server software in readable web replies. Requires full capture and offers little help with encrypted websites.</td>
+</tr>
+<tr>
+<td>Suricata</td>
+<td>Checks traffic against attack signatures. You can also <a href="quickstart.html#receive-from-a-local-ids">receive alerts from an existing installation</a> and avoid running a second copy.</td>
+</tr>
+</tbody>
+</table></div>
+<p>On supported Heavy and router installations, <strong>Settings → Plugins → Plugin manager</strong> shows what’s available. Install adds the files. Enable starts the plugin. Manage rules in Settings. A warning is a reason to investigate. Wirehound never blocks traffic.</p>
+<h2 id="install-wirehound">Install Wirehound</h2>
+<p>Use the source instructions below. Verify any separately supplied binaries before installation.</p>
+<p><strong>Downloaded an archive?</strong> Unpack it and follow <a href="quickstart.html#first-run">First run</a>. No build tools are required.</p>
+<p><strong>Building from source?</strong> Use Go 1.27.5 or newer. Run these commands from the repository root in a fresh checkout.</p>
+<pre><code class="language-sh">CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" -o bin/wirehound ./cmd/wirehound
+./bin/wirehound doctor --profile lite --data-dir ./data
+./bin/wirehound import --data-dir ./data --dataset demo --local-cidr 192.168.1.0/24 contracts/flow.ndjson
+./bin/wirehound serve --data-dir ./data
+</code></pre>
+<p>Open the printed address on the same computer and enter the one-time code. Expect 5,500 bytes. Stop with Ctrl+C. See <a href="quickstart.html">first run and live capture</a>.</p>
+<ul>
+<li><strong>OPNsense</strong> · <a href="packaging-opnsense-README.html">Configure Services → Wirehound</a>. Start with Applications only. Check <a href="11-operator.html#what-can-affect-the-gateway">gateway load</a> before full inspection.</li>
+<li><strong>GL.iNet and OpenWrt</strong> · <a href="../releases/router-setup/Wirehound-Setup">Download Wirehound Setup</a> and follow the <a href="packaging-openwrt-START-HERE.html">illustrated guide</a>. Choose one edition for your existing firmware. RAM history disappears on reboot. <a href="packaging-openwrt-START-HERE.html#manual-installation">Manual IPKs</a></li>
+</ul>
+<h2 id="compare-profiles">Compare profiles</h2>
+<p>Select <code>--profile lite</code> for short history, <code>medium</code> for optional recording and TShark, or <code>heavy</code> for supported plugins. These are standalone defaults.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Default</th>
+<th style="text-align: right;">Lite</th>
+<th style="text-align: right;">Medium</th>
+<th style="text-align: right;">Heavy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Detail target</td>
+<td style="text-align: right;">6 hours</td>
+<td style="text-align: right;">3 days</td>
+<td style="text-align: right;">7 days</td>
+</tr>
+<tr>
+<td>Summary target</td>
+<td style="text-align: right;">7 days</td>
+<td style="text-align: right;">90 days</td>
+<td style="text-align: right;">180 days</td>
+</tr>
+<tr>
+<td>Finest rollup</td>
+<td style="text-align: right;">1 hour</td>
+<td style="text-align: right;">5 minutes</td>
+<td style="text-align: right;">1 minute</td>
+</tr>
+<tr>
+<td>Alert retention</td>
+<td style="text-align: right;">7 days</td>
+<td style="text-align: right;">30 days</td>
+<td style="text-align: right;">90 days</td>
+</tr>
+<tr>
+<td>Metadata budget</td>
+<td style="text-align: right;">128 MiB</td>
+<td style="text-align: right;">1 GiB</td>
+<td style="text-align: right;">4 GiB</td>
+</tr>
+<tr>
+<td>Optional recording capacity</td>
+<td style="text-align: right;">None</td>
+<td style="text-align: right;">2 GiB</td>
+<td style="text-align: right;">20 GiB</td>
+</tr>
+<tr>
+<td>TShark jobs</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+</tr>
+</tbody>
+</table></div>
+<p>Recording starts off. TShark requires a local installation. Storage pressure can shorten history. The quick network charts keep their own minute totals for up to 31 days within the summary target. The OPNsense package uses Heavy with a 2 GiB metadata budget and no recording ring.</p>
+<p><a href="quickstart.html">Getting started</a> · <a href="11-operator.html">Operator guide</a></p><footer><a href="index.html">All guides</a><a href="#">Back to top ↑</a></footer></article></main></html>

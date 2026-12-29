@@ -31,6 +31,7 @@ type TrafficProfile struct {
 
 // A transient observed endpoint, never a verified device or profile ID.
 type Tunnel struct {
+	Role                  string `json:",omitempty"`
 	Scope, Local, Address string
 	Port                  uint16
 	LastSeen, Until       time.Time
@@ -51,6 +52,7 @@ type LocalSnapshot struct {
 type LocalHost struct {
 	Subnet                               string `json:",omitempty"`
 	Alias                                string `json:",omitempty"`
+	Manufacturer                         string `json:",omitempty"`
 	Address, Scope, Name, Icon, Evidence string
 	RecentApps                           []string `json:",omitempty"`
 	LegacyKey                            string   `json:",omitempty"`
@@ -58,6 +60,7 @@ type LocalHost struct {
 	IconKey                              string
 	Manual, Hardware                     bool
 	MAC                                  string      `json:"-"`
+	MixedHardware                        bool        `json:"-"`
 	Usage                                *LocalUsage `json:",omitempty"`
 	LastSeen                             time.Time
 	Active                               bool
@@ -122,23 +125,44 @@ type LocalSite struct {
 
 // AdContacts is a subset of device traffic to listed names, never extra bytes.
 type AdContacts struct {
-	Domains                 int
+	Domains, ProviderCount  int
 	Upload, Download, Total string
 	Top                     []AdContact
+	Providers               []AdProvider
 }
 type AdContact struct {
-	Domain, Category, Provider, Total string
+	Domain, Category, Provider string
+	Purpose                    string `json:",omitempty"`
+	Upload, Download, Total    string
+}
+type AdProvider struct {
+	Provider                string
+	Destinations            []AdContact `json:",omitempty"`
+	Domains                 int
+	Categories, TopDomains  []string
+	Upload, Download, Total string
+}
+
+// AdCheck covers the same retained Internet observations as the usage total.
+// Decimal byte counts are absent on paths without the corresponding detail.
+type AdCheck struct {
+	AdContacts     *AdContacts `json:",omitempty"`
+	AdCheckedBytes string      `json:",omitempty"`
+	HostnameBytes  string      `json:",omitempty"`
+	WireGuardBytes string      `json:",omitempty"`
+	WireGuardNamed string      `json:",omitempty"`
 }
 
 // InspectorHistory is a point-in-time Internet breakdown. Empty bins have no
 // observations and are not measurements of zero throughput.
 type InspectorHistory struct {
-	AdContacts        *AdContacts `json:",omitempty"`
-	Report            *Summary    `json:"-"`
-	Compact           bool        `json:",omitempty"`
-	ResolutionMinutes int         `json:",omitempty"`
-	Rounded           bool        `json:",omitempty"`
-	MissingDetail     bool        `json:",omitempty"`
+	AdCheck
+	ProbableProviders *ProviderEstimates `json:",omitempty"`
+	Report            *Summary           `json:"-"`
+	Compact           bool               `json:",omitempty"`
+	ResolutionMinutes int                `json:",omitempty"`
+	Rounded           bool               `json:",omitempty"`
+	MissingDetail     bool               `json:",omitempty"`
 
 	Profile                        *TrafficProfile `json:",omitempty"`
 	Connections                    []LocalFlow     `json:",omitempty"`

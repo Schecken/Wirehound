@@ -1,31 +1,80 @@
 # Daily report
 
-**Overview → Daily report** opens a snapshot. Switch between today and yesterday, then pick a device or return to all devices. Refresh reads a new snapshot. Ordinary dashboard updates leave the report alone.
+Open **Daily report** in the dashboard header. Choose **Today** or **Yesterday** and a device. Times use UTC. **Refresh** takes a new snapshot. Live dashboard updates leave the report unchanged.
 
-- **Devices** ranks monitored Internet traffic by download plus upload. The chart highlights the busiest hour since midnight UTC. Tap a bar or use the left and right arrows to check a different hour. The percentage beside the total shows how much traffic was linked to apps. An empty hour means there were no recorded transfers. Capture gaps and acceleration can hide traffic.
-- **Apps** groups recognised services and shows examples of their domains. Select a device to see names recorded at an address. Observed names come from visible connection details. Probable names come from DNS. Several names can share one address. These associations never mute an alert or relabel an unrelated connection.
-- **Privacy** shows bytes exchanged with listed services, including downloads. Choose all devices and Today for a seven-day view. Select a day for its recorded amount. A dash means there is no saved report for that day. Domain matches cannot establish what a device shared.
-- **Changes** uses the same address, network and observed hardware on both days. It requires a prior day spanning at least 20 hours, with the device active in at least 12 separate hours. Incomplete comparisons show Learning. Today's cumulative volume can be lower simply because today is still in progress.
-- **VPN** shows observed two-way WireGuard activity. A pause of over two minutes separates activity windows. Roaming can create multiple entries. This view cannot prove an authenticated login or identify a person.
+| Tab | What to look for |
+| --- | --- |
+| **Devices** | Who used the most internet traffic in both directions? Select an hour or use the arrow keys. Empty hours can mean no traffic or missed readings. |
+| **Apps** | Which services account for the traffic? Expand a service to check example domains. Several names can share an address. |
+| **Privacy** | Which advertising or analytics providers did each device contact? Check name coverage before comparing totals. |
+| **Changes** | How do daily and hourly totals compare? Select a day to see its breakdown and the previous day’s upload and download totals. |
+| **VPN** | Which peers exchanged WireGuard traffic? A gap over two minutes starts another period. Activity alone cannot confirm a login or identify a person. |
+
+## Compare traffic
+
+In **Changes**, select one of the last seven days. Teal shows Video, indigo shows Social, and ice shows Other, including unclassified traffic. Categories are estimates. A YouTube connection can count as Video even if you only browsed.
+
+![Lagoon chart with a selected Tuesday bar, hourly traffic, and separate download and upload rows](showcase/guide/lagoon.png)
+
+*By noon, downloads reached 157.5 MB compared with 127.5 MB yesterday. Uploads rose from 42.5 MB to 52.5 MB.*
+
+- **Today** includes the current hour in the headline. The table compares only completed hours on both days. Earlier dates compare whole UTC days.
+- **Grey** shows totals. Older days may lack hourly categories. A dash means no comparable reading. The dashed average needs six complete earlier reports.
+- **Device comparisons** require matching network, address, and hardware evidence. The separate change cards need a prior day spanning 20 hours with that device active in at least 12 hours.
+
+Older network reports can recover upload and download splits from saved minute records only when all hourly totals and both daily directions agree. This cannot recover individual device splits.
+
+### Check how many bytes have names
+
+**Privacy → Visibility by device** ranks gaps by volume. Choose a device and open **Name sources & gaps** for direct observations, DNS associations, and unnamed traffic by transport.
+
+**Outside WireGuard** excludes identified tunnel traffic, including one-way observations. **VPN** lists only two-way activity. A gateway may forward traffic under its own address. [Check what VPN activity means](ad-privacy.md#who-is-using-the-vpn) before attributing it to someone.
+
+The TCP 443, UDP 443, and upload percentages each use their own totals. They overlap. Older reports may include the VPN peer, and upgrade days may have partial coverage. [See a worked example](ad-privacy.md#why-can-the-percentage-be-low).
+
+### Explore bytes without a hostname
+
+**Privacy → Probable providers** estimates where some unnamed web traffic went. Expand a provider for devices and directions. [Check confidence](ad-privacy.md#what-does-a-probable-provider-mean) before acting. Conflicting evidence can remove a match on refresh.
+
+Only a direct monitor collects these estimates. The Inspector samples complete five-minute windows in the selected period. Narrow filters, shared addresses, and missing records can leave gaps.
+
+### Follow an ad or analytics contact
+
+[See the privacy guide](ad-privacy.md) for examples. In **Apps**, select **View ad and analytics providers** to keep the same device and day. Expand a provider to see hosts, times, and traffic in each direction. **Recurring** means at least six distinct five-minute windows on one device that day.
+
+[Fields seen](ad-privacy.md#what-did-the-device-send) shows eligible readable request types when available to you. Encrypted contents remain unknown.
+
+### Provider history and saved days
+
+- **Privacy → Device activity** compares [7 or 30 days](ad-privacy.md#compare-one-device-over-time), including the selected day. Changed identity, missing names, or incomplete records can leave gaps.
+- **Settings → Storage & history → Browse saved days** opens longer summaries. These can include six leading providers per device, times, and directional totals. They omit fields and individual connections. An omitted provider may still have received traffic.
+- Country counts sample the latest 1,024 retained alert records with a final observation that UTC day, including reviewed matches. Keep them separate from traffic totals.
+
+## NetFlow receivers
+
+The receiver saves live summaries by flow end time for the arrival day and the previous UTC day. Late records can update yesterday. Other dates stay in normal accounting.
+
+Addresses alone cannot establish hardware, apps, or tracking. Labels and later imports do not rewrite daily observations. Monitor-only endpoint watches, repeated ad alerts, and traffic budgets stay inactive.
 
 ## What creates an alert?
 
-After the comparison checks pass, an upload can trigger a finding for a previously unseen TCP port 22 with at least 4,096 bytes of traffic, or a new country with at least 1 MB exchanged. Both compare with yesterday. Small uploads to one peer under 2,048 bytes at a regular interval of 30 seconds to 10 minutes can also qualify after 30 intervals. Keepalives are a common explanation. Each rule records at most one finding per device per UTC day. These are prompts to investigate.
+**Possible SSH connection** means a device sent at least 4,096 bytes to one public address on TCP port 22 after a comparable day without traffic on that port. Counting starts at midnight UTC or the latest restart, whichever came later. The alert shows only the preceding five minutes. Check scheduled backups and remote access before acting.
 
-Open the alert and choose **Pin to Investigate**. Exact means the saved observation was retained. Possible means the time and endpoint clues fit. Unavailable means there is no retained match. Check the recorded name when available. Current address labels can belong to later occupants. Nearby activity shows one page and up to eight nearby alerts on either side, sorted in time order. Alerts are sampled from the nearest 128 records in each direction. A previous-day comparison requires an exact retained identity, matching hardware and enough recorded hours. Use a preset or enter 1–30 minutes on each side. **Open flows** keeps the scoped address and time range. **Export page** downloads visible metadata as JSON. The browser keeps the pinned event ID, dataset and time for this tab. Reloading Investigate requests the original event and checks its timestamp. Unpin clears that reference. Keep exports private, since they include addresses and may include website names. No packet payloads are reconstructed.
+Choose **Pin to Investigate**. **Exact** means the observation was retained. **Possible** means the time and endpoints fit. **Unavailable** means no retained match. Check the device at that time, since addresses can change hands. **Open flows** keeps the time and address filters. **Export page** saves metadata that can include private names and addresses.
+
+A new country or regular small messages alone do not trigger this rule. Explicit country watches still apply. **Alerts → View → Category** uses at least three comparable days for earlier sightings at that address.
 
 ## Monitor settings
 
-**Traffic budgets** count both directions in decimal MB. Membership is a snapshot of the selected addresses, so review limits after regrouping devices or changing leases. Change a budget by removing and adding it. A threshold crossing creates a single inbox entry per day or calendar month. Budget readings only cover stored observations, including earlier traffic recorded in that period before you added the budget.
-
-**Monitor health** shows capture status, process CPU between readings, Go heap, database pages and protocol cache size. The storage estimate uses two browser samples at least an hour apart and excludes temporary files. Cleanup, rotation and changes in traffic can change it.
-
-**Transfer settings** exports one section at a time. Save the target section first as a rollback copy. Choose the same section on the destination and review the replacement before applying. Address keys include the dataset and network scope. Use matching configurations for names, groups and budgets. The endpoint file also carries repeated ad contact preferences. The full installation backup remains separate.
-
-**Local notifications** are optional. On supported routers, configure a private HTTPS destination first. Choose a webhook or a self-hosted ntfy topic, then enable delivery. Turning it off lets you change formats. The destination stays outside the dashboard. The router sends a short count and severity summary with a receipt identifier. Delivery stops at restart. The standalone policy adapter also accepts the ntfy channel alongside webhook and Matrix. Public ntfy.sh is outside this local delivery model.
+- **Traffic budgets** count both directions in decimal MB, including retained traffic earlier in the day or month. Crossing the limit alerts once per period. Traffic keeps flowing. Recreate budgets after changing group membership or address assignments.
+- **Monitor health** shows capture, CPU, memory, and database activity. Storage forecasts need two browser readings at least an hour apart and exclude temporary files.
+- **Transfer settings** replaces one section. Export the destination section first. Match dataset and network scope for names, groups, and budgets. Repeated ad preferences transfer. Readable request consent stays local. Keep a separate full backup.
+- **Local notifications** on supported routers send counts, severity, and a receipt ID to a private HTTPS webhook or self-hosted ntfy topic. Configure the destination on the router before enabling delivery. Delivery stops at restart. [See alert setup](11-operator.md#send-alerts-to-ntfy-telegram-or-discord).
 
 ## Resource limits
 
-Only committed live Internet transfers feed the counters. Each batch contributes up to 4,096 observations. A report tracks 64 device identities, 32 entries per main category, 24 address associations and 12 VPN endpoints per device. A summary can omit detail at those limits. Saved device reports use up to 128 KiB compressed per UTC day and retain at most the current day plus seven earlier days. Smaller address totals keep at most 31 earlier days, subject to history settings. A normal checkpoint runs once a minute. Busy monitors can defer it to three minutes, and an unexpected shutdown can lose the latest interval. RAM-only installations lose this history at reboot.
+Device reports retain today and up to seven earlier days, subject to history settings. Each UTC day fits in 128 KiB compressed. Smaller address totals can cover 31 earlier days. Longer saved summaries contain less detail.
 
-The monitor validates incremental protocol totals against both directions of the existing ledger. It uses retained traffic when the counts disagree. Large or slow commits defer background history work. The report does not initiate DNS requests, install plugins, change forwarding or upload data.
+A batch includes up to 4,096 live internet observations. Limits include 64 devices and, per device, 32 entries per main category, 24 address associations, 12 VPN endpoints, 16 provider destinations, and 16 estimates. Detail can disappear before totals.
+
+See the [operator guide](11-operator.md) before increasing retention. Checkpoints normally run every minute and can take up to three minutes on busy monitors. Unexpected shutdowns can lose the last interval. RAM-only history disappears on reboot.

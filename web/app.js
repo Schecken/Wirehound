@@ -237,9 +237,6 @@ if(watch){
 }
 const hostTools=document.getElementById('host-tools');
 if(hostTools){
- const last=document.getElementById('updates')||document.getElementById('settings');
- last.append(hostTools.closest('section'));
- const version=document.createElement('p');version.className='note version';version.textContent='Wirehound · 1.0.0';last.append(version);
  const athar=document.getElementById('module-athar');
  const shortcut=document.createElement('a');
  shortcut.href=athar?'#module-athar':'#plugin-requirements';
@@ -332,11 +329,18 @@ if(policyForm){
     toggle.setAttribute('aria-expanded',String(!raw.hidden));
   };
   policyForm.refreshRules=()=>{if(raw.hidden)controls();};
+  // The shortcut submits the same preview as Dry run. Only Apply saves findings.
+  document.getElementById('rule-check').onclick=()=>{
+    if(!policyForm.checkValidity())document.getElementById('custom-rules').open=true;
+    policyForm.requestSubmit(policyForm.querySelector('[value=preview]'));
+  };
 }
 policyForm?.addEventListener('submit', async event => {
   event.preventDefault();
   const form = event.currentTarget;
-  const output = form.querySelector('output');
+  const preview=document.getElementById('rule-preview'),editorOutput=form.querySelector('output');
+  preview.textContent=editorOutput.textContent='';
+  const output=document.getElementById('custom-rules').open?editorOutput:preview;
   const body = new URLSearchParams(new FormData(form));
   body.set('mode', event.submitter.value);
   output.textContent = 'Evaluating…';
@@ -493,19 +497,28 @@ async function refreshPanel(node,headers,valid){
     if(!doc.getElementById('signatures'))throw Error();
     // Both lists scroll independently of the page. Anchor a visible
     // surviving row even if another alert arrived during acknowledgement.
+    const visible=input=>input.closest('article,.finding')?.getClientRects().length;
+    const opened=new Set();
+    const disclosureKey=d=>JSON.stringify([d.className,d.closest('article')?.querySelector('input[name=id]')?.value,d.closest('article')?.querySelector('[data-alert]')?.dataset.alert,
+      d.querySelector('[data-alert]')?.dataset.alert]);
+    if(node.dataset.panel===key||!node.dataset.panel){
+      for(const d of node.querySelectorAll('#signatures details[open]'))opened.add(disclosureKey(d));
+    }
     const positions=[...node.querySelectorAll('#signatures,#findings')].map(list=>{
       const top=list.getBoundingClientRect().top;
-      const anchors=[...list.querySelectorAll('input[name=id]')].map(input=>({
+      const anchors=[...list.querySelectorAll('input[name=id]')].filter(visible).map(input=>({
         id:input.value,offset:input.closest('article,.finding').getBoundingClientRect().top-top
       })).sort((a,b)=>Math.abs(a.offset)-Math.abs(b.offset));
       return {id:list.id,y:list.scrollTop,anchors};
     });
     const pageY=window.scrollY;
     node.replaceChildren(...doc.body.childNodes);
+    digest();
+    for(const d of node.querySelectorAll('#signatures details'))if(opened.has(disclosureKey(d)))d.open=true;
     for(const {id,y,anchors} of positions){
       const list=node.querySelector('#'+id);
       if(!list||!y)continue;
-      const targets=new Map([...list.querySelectorAll('input[name=id]')].map(el=>[el.value,el]));
+      const targets=new Map([...list.querySelectorAll('input[name=id]')].filter(visible).map(el=>[el.value,el]));
       const anchor=anchors.find(a=>targets.has(a.id));
       list.scrollTop=anchor?targets.get(anchor.id).closest('article,.finding').getBoundingClientRect().top-list.getBoundingClientRect().top-anchor.offset:y;
     }
@@ -522,8 +535,9 @@ async function refreshPanel(node,headers,valid){
     redrawWidgets();
   }
   node.dataset.panel=key;node.dataset.etag=response.headers.get('ETag')||'';
-  digest();
+  if(node!==inbox)digest();
 }
+const dashboardHash=()=>window.whSettings?.backgroundHash()??location.hash;
 async function refreshInbox(force=false){
   if(!inbox||!force&&(inboxSaving||archive||inboxOffset||inbox.contains(document.activeElement)||document.querySelector('#alert-case[open],#country-case[open]')))return;
   const seq=++inboxSeq;
@@ -544,11 +558,13 @@ if(inbox){
       for(const history of [false,true]){
         archive=history;inboxOffset=0;
         await refreshInbox(true);
-        if(location.hash!==current)return;
+        if(dashboardHash()!==current)return;
         for(const tab of document.querySelectorAll('[data-review-tab]'))tab.setAttribute('aria-pressed',String(archive===(tab.dataset.reviewTab==='history')));
         const button=inbox.querySelector('[data-country-events="'+country+'"]');
         if(button){
-          help.textContent=country+' · '+(archive?'Reviewed alerts':'Open alerts')+' · View occurrences to see the connections.';
+          help.textContent=country+' · '+(archive?'Reviewed alerts':'Open alerts')+' · View by category or time.';
+          const watches=button.closest('.alert-watches');
+          if(watches)watches.open=true;
           button.focus({preventScroll:true});
           button.closest('article').scrollIntoView({block:'center'});
           return;
@@ -556,7 +572,7 @@ if(inbox){
       }
       archive=false;
       await refreshInbox(true);
-      if(location.hash!==current)return;
+      if(dashboardHash()!==current)return;
       for(const tab of document.querySelectorAll('[data-review-tab]'))tab.setAttribute('aria-pressed',String(tab.dataset.reviewTab==='open'));
       help.textContent=country+' traffic was seen on the map. No saved country alert was found. Check your country watch in Settings.';
     }catch{help.textContent='Could not load '+country+' alerts. Try again.';}
@@ -587,7 +603,9 @@ if(inbox){
       if(res.status!==204)throw Error();
       if(wasChange)document.querySelector('#address-notice')?.replaceChildren();
       await refreshInbox(true);
-      help.textContent=archive?'Alert reopened.':'Review saved. See History to reopen.';
+      help.textContent=body.get('state')==='hide'?'Repeats hidden. See History to investigate or restore.':
+        body.get('state')==='restore'?'Restored. Matching alerts can appear in the inbox again.':
+        archive?'Alert reopened.':'Review saved. See History to reopen.';
     }catch{help.textContent='Could not confirm this change. Reload the inbox and check for new matches.';}
     finally{inboxSaving=false;}
   });
@@ -635,8 +653,9 @@ async function storageStats(){
   tile('↔ Older detail',h.QuarterHours+' × 15m',h.Hours+' hourly summaries · gaps possible');
  }catch{box.textContent='Storage statistics unavailable.';const status=document.getElementById('eve-state');if(status)status.textContent='Listener status unavailable';}
 }
-window.addEventListener('hashchange',()=>setTimeout(storageStats,0));
-setTimeout(storageStats,0);
+window.addEventListener('wh-settings',e=>{
+  if(['storage','advanced','alerts'].includes(e.detail))storageStats();
+});
 const live = document.querySelector('#live');
 if (live && Number(live.dataset.refresh)>0) {
   const pause = live.querySelector('#pause-live');
@@ -684,6 +703,7 @@ if (live && Number(live.dataset.refresh)>0) {
     if (!paused && !document.hidden && !busy) timer=setTimeout(update,delay===0?0:delayForPage());
   }
   window.addEventListener('hashchange',()=>queueMicrotask(()=>{if(!paused)freshness();schedule();}));
+  window.addEventListener('wh-settings',()=>{if(!paused)freshness();schedule();});
   function freshness() {
     if(document.body.dataset.page==='settings'){status.textContent='Settings';return;}
     if(document.body.dataset.page==='investigate'){status.textContent=historical()?'History · fixed interval':'Investigate · 60s refresh';return;}
@@ -947,7 +967,7 @@ function redrawWidgets() {
   if (!widgets) return;
   const display=document.querySelector('#preferences article');
   if(display&&widgets.parentElement!==display)display.append(widgets);
-  widgets.hidden=document.body.dataset.page!=='settings';
+  widgets.hidden=!display;
   for(const n of document.querySelectorAll('[data-volume-label]')){
     n.textContent=bytes(n.dataset.volumeLabel);n.title=BigInt(n.dataset.volumeLabel).toLocaleString('en')+' bytes';
   }
@@ -1259,8 +1279,10 @@ async function quickHistory(minutes,custom){
       if(bin.Total){
         const u=BigInt(bin.Upload),d=BigInt(bin.Download);
         seen++;up+=u;down+=d;
-        b.style.height=Math.max(7,Number(bin.Total)*100/peak)+'%';
-        const part=document.createElement('span');part.style.height=Number(d)*100/Math.max(1,Number(bin.Total))+'%';b.append(part);
+        b.style.setProperty('--bar-height',Math.max(7,Number(bin.Total)*100/peak)+'%');
+        const part=document.createElement('span');part.style.height=Number(d)*100/Math.max(1,Number(bin.Total))+'%';
+        const column=document.createElement('i');
+        column.className='bar-column';column.append(part);b.append(column);
         b.onclick=()=>{
           const again=b.getAttribute('aria-pressed')==='true';
           for(const other of plot.children)other.setAttribute('aria-pressed','false');
@@ -1438,7 +1460,7 @@ if (pluginPanel) {
     card.onclick=event=>{
       const action=event.target.dataset.action;
       if(action==='file')input.click();
-      else if(action==='rules')document.getElementById('plugin-rules')?.scrollIntoView({block:'center'});
+      else if(action==='rules')window.whSettings.go('plugin-rules');
       else if(action)review(card,action);
     };
   }
@@ -1446,6 +1468,7 @@ if (pluginPanel) {
     if(dialog.returnValue!=='apply'||!pending)return;
     const {id,action,file}=pending;
     pending=null;
+    const visit=window.whSettings.visit;
     const buttons=pluginPanel.querySelectorAll('[data-action]');
     buttons.forEach(b=>b.disabled=true);
     feedback.textContent='Applying local change…';
@@ -1454,7 +1477,11 @@ if (pluginPanel) {
       if(action==='remove')headers['X-Wirehound-Remove']='confirm';
       const res=await fetch('/api/v1/plugins/'+id+'/'+action,{method:'POST',headers,body:file||null});
       if(!res.ok){feedback.textContent=(await res.json()).message;return;}
-      history.replaceState(null,'','#settings');
+      if(window.whSettings.visit!==visit){
+        feedback.textContent='Plugin changed. Reload to see its current state.';
+        return;
+      }
+      history.replaceState(history.state,'','#module-'+id);
       location.reload();
     } catch {feedback.textContent='Could not confirm the change. Refresh Settings to check the plugin.';}
     finally {buttons.forEach(b=>b.disabled=false);}
@@ -1507,8 +1534,10 @@ async function trend(span,background=false){
       b.title=label;b.setAttribute('aria-label',label);
       if(bin.Total){
         count++;up+=BigInt(bin.Upload);down+=BigInt(bin.Download);
-        b.style.height=Math.max(6,Number(bin.Total)*100/peak)+'%';
-        const part=document.createElement('span');part.style.height=Number(bin.Download)*100/Math.max(1,Number(bin.Total))+'%';b.append(part);
+        b.style.setProperty('--bar-height',Math.max(6,Number(bin.Total)*100/peak)+'%');
+        const part=document.createElement('span');part.style.height=Number(bin.Download)*100/Math.max(1,Number(bin.Total))+'%';
+        const column=document.createElement('i');
+        column.className='bar-column';column.append(part);b.append(column);
       }else b.className='gap';
       b.onclick=()=>{readout.textContent=label;};
       chart.append(b);
@@ -1546,7 +1575,8 @@ if(ranges) ranges.onclick=e=>{if(e.target.dataset.span)trend(e.target.dataset.sp
 const trace=document.querySelector('#trace-search');
 let traceRequest;
 function traceParams(){
-  return new URLSearchParams(location.hash.startsWith('#investigate?')?location.hash.split('?')[1]:location.search);
+  const hash=dashboardHash();
+  return new URLSearchParams(hash.startsWith('#investigate?')?hash.split('?')[1]:location.search);
 }
 function openTrace(params){
   params.delete('dataset');
@@ -1556,7 +1586,7 @@ function openTrace(params){
 }
 async function loadInvestigation(){
   if(!trace||!live)return;
-  const q=traceParams(),current=location.hash;
+  const q=traceParams(),current=dashboardHash();
   traceNetwork(q.get('network')||'');
   q.set('dataset',live.dataset.dataset);
   if(!q.has('from')&&!q.has('to')&&q.get('span')!=='minute'){
@@ -1581,7 +1611,7 @@ async function loadInvestigation(){
       if(res.status===410&&doc){expired=true;break;}
       if(!res.ok)throw Error(String(res.status));
       const chunk=new DOMParser().parseFromString(await res.text(),'text/html');
-      if(job.signal.aborted||location.hash!==current)return;
+      if(job.signal.aborted||dashboardHash()!==current)return;
       if(!doc){
         doc=chunk;
         for(const id of ['transfers','attribution']){
@@ -1605,7 +1635,7 @@ async function loadInvestigation(){
       status.textContent='Searching back to '+when(before)+' · '+count+' matches';
       await new Promise(done=>setTimeout(done,45));
     }
-    if(job.signal.aborted||location.hash!==current)return;
+    if(job.signal.aborted||dashboardHash()!==current)return;
     for(const id of ['transfers','attribution']){
       const target=document.getElementById(id),src=doc.getElementById(id);
       if(src.querySelector('.row'))src.querySelector('p:not(.note)')?.remove();
@@ -1617,7 +1647,7 @@ async function loadInvestigation(){
     status.hidden=!q.has('to');
     status.textContent=status.hidden?'':when(q.get('from'))+' – '+when(q.get('to'))+(expired?' · Earlier detail expired':'');
   }catch(error){
-    if(job.signal.aborted||location.hash!==current)return;
+    if(job.signal.aborted||dashboardHash()!==current)return;
     status.textContent=error.message==='410'?'This history has expired. Choose a more recent range.':'Could not load this range. Try a shorter interval or clear the search.';
     for(const id of ['transfers','attribution']){
       const pane=document.getElementById(id);
@@ -1693,6 +1723,45 @@ function digest(){
     fold.append(title,...related);
     first.after(fold);
   }
+  const list=document.getElementById('signatures');
+  if(list&&!archive&&!list.dataset.sorted){
+    list.dataset.sorted='true';
+    const urgent=[],review=[],watches=[],routine=[];
+    for(const row of list.querySelectorAll(':scope > article')){
+      const label=row.querySelector('.alert-level');
+      const target=label?.dataset.priority==='High priority'?urgent:
+        row.querySelector('[data-country-events]')?watches:label?.dataset.routine?routine:review;
+      const history=row.nextElementSibling;
+      target.push(row);
+      if(history?.classList.contains('alert-related'))target.push(history);
+      // Leave the action and evidence link visible. Keep the longer
+      // technical context available on demand for native notices.
+      if(row.querySelector('.alert-device')&&target===review){
+        const detail=document.createElement('details'),summary=document.createElement('summary');
+        detail.className='alert-context';
+        summary.textContent='Details';
+        detail.append(summary);
+        const body=row.querySelector('strong').parentElement;
+        body.querySelector('form').after(detail);
+        detail.append(...body.querySelectorAll(':scope > :is(.alert-original,.alert-meta,.app-estimate,[data-associate],.incident-signals)'));
+      }
+    }
+    list.append(...urgent,...review);
+    if(!urgent.length&&!review.length&&!list.querySelector('.alert-empty')){
+      const empty=document.createElement('p');
+      empty.className='alert-empty';
+      empty.textContent='No device or security alerts to review on this page.';
+      list.append(empty);
+    }
+    for(const [items,kind,text] of [[watches,'alert-watches','Watched locations'],[routine,'alert-routine','Earlier activity']]){
+      if(!items.length)continue;
+      const fold=document.createElement('details'),title=document.createElement('summary');
+      fold.className=kind;
+      title.textContent=text;
+      fold.append(title,...items);
+      list.append(fold);
+    }
+  }
   for(const p of document.querySelectorAll('.alert-short:not([data-short])')){
     const code=p.closest('article')?.querySelector('[data-country-events]')?.dataset.countryEvents;
     const country=code&&window.countryShapes?.[code]?.[3];
@@ -1701,12 +1770,18 @@ function digest(){
     p.textContent=p.textContent.replace(/\d{4}-\d\d-\d\dT[0-9:.]+Z/g,stamp=>window.whTime.wall(stamp).slice(5,19).replace('T',' '));
     p.dataset.zoned='true';
   }
+  const cards=document.querySelectorAll('#signatures > .alert-event').length;
+  const alerts=document.querySelectorAll('#signatures .alert-event').length;
+  const heading=document.querySelector('#signatures > h3 b');
+  if(heading)heading.textContent=String(archive?alerts:cards);
   const badge=document.getElementById('alert-count');
   if(badge&&!archive&&!inboxOffset){
-    const count=document.querySelectorAll('#signatures .alert-event,#findings .finding').length;
-    badge.hidden=!count;
-    badge.textContent=String(count);
-    badge.title='Open alerts and findings on the first page';
+    const findings=document.querySelectorAll('#findings .finding').length;
+    const count=cards+findings;
+    const older=!!document.querySelector('#inbox-list [data-inbox-step="1"]');
+    badge.hidden=!count&&!older;
+    badge.textContent=count?String(count):older?'…':'';
+    badge.title=older&&!count?'Older records may need review':'To review on this page · '+cards+' alerts · '+findings+' privacy findings';
   }
   for(const line of document.querySelectorAll('#findings .finding p,#signatures .alert-event p,#attribution .row span')){
     if(line.dataset.zoned)continue;
@@ -1728,7 +1803,7 @@ function digest(){
     if(!a||!info||info.querySelector('.burst-chart'))continue;
     if(live&&a.search){
       const q=new URL(a.href).searchParams;q.delete('dataset');
-      if(location.hash.startsWith('#investigate')){const original=traceParams();original.delete('dataset');original.set('q',q.get('q'));a.href='#investigate?'+original;}
+      if(dashboardHash().startsWith('#investigate')){const original=traceParams();original.delete('dataset');original.set('q',q.get('q'));a.href='#investigate?'+original;}
       else a.href='#investigate?'+q;
     }
     const [stamp,dir,raw,proto,domain,...rest]=info.textContent.split(' · ');
@@ -1878,9 +1953,14 @@ document.addEventListener('click',async event=>{
     node.textContent=text;body.append(node);
   };
   body.replaceChildren();
-  line('strong',button.closest('article').querySelector('strong').textContent);
+  const card=button.closest('article');
+  const heading=card.querySelector('strong').textContent;
+  line('strong',heading);
+  const device=card.querySelector('.alert-device')?.textContent;
+  if(device)line('small',device);
   body.scrollTop=0;
   line('p','Looking up the alert…');
+  for(const detail of card.querySelectorAll('.alert-meta,.action-callout'))body.append(detail.cloneNode(true));
   if(button.dataset.advice)line('small',button.dataset.advice);
   const job=new AbortController();
   dialog.onclose=()=>job.abort();
@@ -1916,6 +1996,14 @@ document.addEventListener('click',async event=>{
     const result=await res.json();
     if(job.signal.aborted)return;
     body.querySelector('p').textContent=result.Match;
+    const membership=result.Event?.Rule===9900043&&result.Event.Destination==='224.0.0.22'&&
+      button.dataset.alert.startsWith('packet/behavior/')&&result.Flows?.find(f=>f.From===result.Event.Source&&f.To==='224.0.0.22'&&['IP 2','IGMP'].includes(f.Protocol));
+    if(membership){
+      const name=membership.FromName;
+      body.querySelector('strong').textContent=(name?name+' · ':'')+'Local network check-in (IGMP)';
+      body.querySelector('p').textContent='The device tells your router which local traffic it wants to receive. These messages stay on your network.';
+      body.querySelector('.alert-meta')?.remove();
+    }
     window.whPin?.(body,result,button.dataset.dataset,button.dataset.alert);
     if(result.Context&&!result.Flows?.length)body.append(endpointButton(result.Context));
     if(!result.Flows.length)line('p','No matching flow detail retained.');
@@ -1960,6 +2048,7 @@ document.addEventListener('click',async event=>{
   const scroll=dialog.querySelector('.country-scroll');
   const rows=document.getElementById('country-rows'),status=dialog.querySelector('output');
   const prev=document.getElementById('country-prev'),next=document.getElementById('country-next');
+  const views=document.getElementById('country-views');
   const manager=document.getElementById('watch-muted'),local=document.getElementById('local');
   let dataset,code,stack,page,job;
   const add=(parent,tag,text)=>{
@@ -2004,13 +2093,13 @@ document.addEventListener('click',async event=>{
     }
     status.textContent=(muted?'Restored alerts for ':'Muted ')+target+' · '+country;
    }catch{
-    if(job===current)status.textContent='Enter a single IP or exact domain without a URL, wildcard or subnet. Limit 128 entries.';
+    if(job===current)status.textContent='Enter a single IP or exact domain without a URL, wildcard, or subnet. Limit 128 entries.';
    }finally{delete form.dataset.busy;}
   }
   form.onsubmit=e=>{
    e.preventDefault();
    const target=field.value.trim().toLowerCase();
-   if(!target||/[*/\s]/.test(target)){status.textContent='Use an exact domain or IP without a URL, wildcard or subnet.';return;}
+   if(!target||/[*/\s]/.test(target)){status.textContent='Use an exact domain or IP without a URL, wildcard, or subnet.';return;}
    save(choice.value,target,false,target.includes(':')||/^[0-9.]+$/.test(target));
   };
   function control(parent,country,target,muted,ip=false){
@@ -2040,11 +2129,17 @@ document.addEventListener('click',async event=>{
     else path(symbols[key],'currentColor');
     parent.prepend(svg);
   }
+  const portHint=(proto,port)=>({'TCP/443':'encrypted web or app','UDP/443':'QUIC','TCP/80':'web','TCP/22':'SSH','UDP/53':'DNS','TCP/53':'DNS','TCP/853':'encrypted DNS','UDP/123':'time sync','UDP/3478':'possible connection check'}[proto+'/'+port]);
+  const eventTime=t=>window.whTime.wall(t).slice(0,19).replace('T',' ');
+  function timeRange(first,last){
+    const start=eventTime(first),end=eventTime(last);
+    return start+(start===end?'':' – '+(start.slice(0,10)===end.slice(0,10)?end.slice(11):end));
+  }
   function occurrence(row,item,matches,muted){
     row.className='occurrence';
     const {Domain,Peer,Operator,Protocol,Port,Estimate:estimate}=item;
     const transport=Protocol+(Port!=null?' / '+Port:'');
-    const protocol={'TCP/443':'encrypted web or app','UDP/443':'QUIC','TCP/80':'web','TCP/22':'SSH','UDP/53':'DNS','TCP/53':'DNS','TCP/853':'encrypted DNS','UDP/123':'clock sync'}[Protocol+'/'+Port];
+    const protocol=portHint(Protocol,Port);
     const title=add(row,'div','');title.className='event-title';
     const name=add(title,'strong',estimate?(estimate.Confidence==='Low'?'Possible · ':'')+estimate.Name:Domain||'Unidentified app');
     pixel(name,Port===443?'lock':'globe',estimate?.Name);
@@ -2059,9 +2154,7 @@ document.addEventListener('click',async event=>{
       if(route.childElementCount)add(route,'b','→');
       const end=add(route,'code',ip);pixel(end,ip===Peer?'globe':'device');
     }
-    const time=t=>window.whTime.wall(t).slice(0,19).replace('T',' ');
-    const start=time(item.First),end=time(item.Last);
-    const when=start+(start===end?'':' – '+(start.slice(0,10)===end.slice(0,10)?end.slice(11):end));
+    const when=timeRange(item.First,item.Last);
     const meta=add(row,'div','');meta.className='event-meta';
     for(const value of [transport,when,item.State])add(meta,'span',value);
     const line=(icon,label,value,cls='')=>{
@@ -2111,6 +2204,368 @@ document.addEventListener('click',async event=>{
    }
    if(!page.Events?.length)add(rows,'p','No retained records on this page.');
   }
+  const count=(n,one,many=one+'s')=>n.toLocaleString()+' '+(n===1?one:many);
+  function previousDays(g){
+    const b=g.Baseline;
+    if(!b||!Number.isInteger(b.Days)||b.Days<3||b.Days>7||
+       !Number.isInteger(b.Seen)||b.Seen<0||b.Seen>b.Days)return;
+    const day=Math.floor(Date.parse(g.Records[0].Last)/86400000)*86400;
+    if(b.Day===day)return b;
+  }
+  // A category is a display label. Count repeats and attach evidence on the
+  // exact routes returned by the store, before combining different servers.
+  const hits=g=>g.SentHits+g.ReceivedHits;
+  const matches=n=>count(n,'match','matches');
+  function trafficKind(g){
+    const hint=portHint(g.Protocol,g.Port);
+    if(hint==='time sync')return 'Time sync';
+    if(g.Provider)return 'Ads & analytics';
+    if(g.Service)return g.Service;
+    if(hint==='possible connection check')return 'Possible connection checks';
+    if(hint==='DNS'||hint==='encrypted DNS')return 'DNS';
+    if(hint==='encrypted web or app'||hint==='QUIC')return 'Encrypted web & apps';
+    if(hint==='web')return 'Web';
+    if(hint==='SSH')return 'Remote access';
+    return g.Domain?'Other sites':'Unidentified traffic';
+  }
+  function guidance(kind){
+    switch(kind){
+      case 'Possible connection checks':return 'VPN and calling apps often use UDP 3478 to find a connection path (STUN). Check whether you use one on this device. The port alone cannot identify the app.';
+      case 'Time sync':return 'UDP 123 suggests NTP. Compare IPs with your time servers. For unknown IPs, use Investigate → Check nearby apps.';
+      case 'DNS':return 'Possible DNS lookup. Check the server against device or router DNS settings.';
+      case 'Remote access':return 'Possible SSH on port 22. Check backup and login times.';
+      case 'Encrypted web & apps':return 'Port 443 suggests encrypted traffic. Investigate unfamiliar sites or apps.';
+      case 'Web':return 'Possible web traffic on port 80. Check the site and active apps.';
+      case 'Ads & analytics':return 'A hostname matches your privacy list. Check Daily privacy for the provider and upload volume.';
+      case 'Unidentified traffic':return 'Select Investigate → Check nearby apps.';
+      case 'Other sites':return 'Compare with sites you visited. Sites can share an IP.';
+    }
+  }
+  // Preferences are private to this browser origin. Keep scoped digests,
+  // never addresses, names, alert IDs, device identifiers or raw records.
+  const expectationKey='wirehound.country.expected.v1',markLife=30*86400000;
+  const windowOf=record=>Math.floor(Date.parse(record.Last)/300000);
+  const directions=['','sent','received','both'];
+  const states=['Changed','New','Needs review','Expected'];
+  function writeMarks(marks){
+    if(marks.length)localStorage.setItem(expectationKey,JSON.stringify(marks));
+    else localStorage.removeItem(expectationKey);
+  }
+  function readMarks(){
+    try{
+      const raw=localStorage.getItem(expectationKey);
+      if(raw===null)return [];
+      if(raw.length>65536)return null;
+      const saved=JSON.parse(raw),now=Date.now(),digest=/^[a-f0-9]{64}$/;
+      if(!Array.isArray(saved)||saved.length>128)return null;
+      const valid=saved.every(m=>m&&Object.keys(m).length===9&&m.until>0&&m.until<=now+markLife&&Number.isSafeInteger(m.until)&&
+        Number.isSafeInteger(m.since)&&Number.isSafeInteger(m.through)&&m.since<=m.through&&
+        [m.address,m.route,m.proof].every(k=>typeof k==='string'&&digest.test(k))&&
+        (m.site===''||typeof m.site==='string'&&digest.test(m.site))&&typeof m.device==='boolean'&&
+        directions.indexOf(m.direction)>0);
+      if(!valid)return null;
+      const active=saved.filter(m=>m.until>now);
+      // Check again before housekeeping. Never overwrite malformed data,
+      // changed choices or another tab's update just to expire a mark.
+      if(active.length!==saved.length&&localStorage.getItem(expectationKey)===raw){
+        try{writeMarks(active);}catch{} // Read-only storage still honours expiry.
+      }
+      return active;
+    }catch{return null;}
+  }
+  // Use two observed intervals to avoid declaring a missing reply just
+  // because an exchange straddled the five-minute boundary.
+  function recentDirection(g){
+    const windows=new Set();
+    let mask=0;
+    for(const record of g.Records){
+      windows.add(windowOf(record));
+      if(windows.size>2)break;
+      mask|=record.Received?2:1;
+    }
+    return directions[mask];
+  }
+  function watchReview(summary,data,refilter){
+    let saved=readMarks();
+    const through=Math.floor(Date.parse(data.Last)/300000);
+    const latest=new Map(),labels=new Map(),renderers=new Map();
+    for(const g of data.Groups)if(g.Pattern)latest.set(g.Pattern.Route,windowOf(g.Records[0]));
+    const line=add(summary,'small','');
+    line.className='watch-evaluation';
+    const prose={sent:'sent only',received:'received only',both:'both directions'};
+    function assess(g){
+      const p=g.Pattern,direction=recentDirection(g),was=saved?.find(m=>m.route===p?.Route);
+      const changed=old=>['Changed','Previously '+prose[old]+', now '+prose[direction]+'. Check the latest records. Received traffic may be a reply.'];
+      // A return to the marked direction must not hide an intervening
+      // change still in the sample. Only scan records since this mark.
+      const added=(old,since)=>old!=='both'&&g.Records.some(r=>windowOf(r)>=since&&r.Received===(old==='sent'));
+      const earlier=old=>['Changed',old==='sent'?'Received traffic also appeared after the sent-only pattern. Check whether it was a reply.':'Sent traffic also appeared after the receive-only pattern. Check earlier records.'];
+      if(was){
+        const newest=latest.get(p.Route);
+        if(newest<was.since)return ['Needs review','These records predate your mark. Check them separately.'];
+        const incomplete=was.direction==='both'&&direction!=='both'&&
+          !g.Records.some(r=>windowOf(r)>=was.since&&windowOf(r)<newest);
+        if(was.device&&p.Comparable&&was.proof!==p.Proof)
+          return ['Changed','The device at this address differs from your mark.'+(was.direction===direction||incomplete?' Check which device it is.':' Traffic direction also changed.')];
+        if(incomplete)return ['Needs review','Only one interval to compare. Check again after the next exchange.'];
+        if(was.direction!==direction)return changed(was.direction);
+        if(added(was.direction,was.since))return earlier(was.direction);
+        if(was.device===p.Comparable&&was.proof===p.Proof)
+          return ['Expected',was.device?'Matches the device, destination, and directions you marked here.':'You marked these records. New activity will need review.'];
+        return ['Needs review',was.device?'Device identity is no longer clear. Check these records again.':'The records you marked have changed. Check the latest activity.'];
+      }
+      // Do not compare concurrent connections or infer changes from a
+      // different service at an unrelated destination in the same country.
+      const first=windowOf(g.Records.at(-1));
+      const related=p&&!data.Limited&&saved?.find(m=>first>m.through&&!(latest.get(m.route)>=first)&&
+        (m.address===p.Address||p.Site&&m.site===p.Site));
+      if(related){
+        if(related.address!==p.Address)return ['Changed','Same site, different IP. Check for multiple servers.'];
+        if(related.site!==(p.Site||''))return ['Changed','Hostname changed. Check for a shared server or missing name.'];
+        return ['Changed','Different protocol or port. Check the service.'];
+      }
+      if(p?.Previous&&p.Previous!=='both'&&p.Previous!==direction)return changed(p.Previous);
+      if(p?.Previous&&added(p.Previous,-Infinity))return earlier(p.Previous);
+      const prior=previousDays(g);
+      if(prior?.Seen===0&&!g.PreviouslyReviewed)return ['New','No '+code+' traffic seen for this device on '+prior.Days+' comparable days. Check the destination.'];
+      if(g.PreviouslyReviewed)return ['Needs review','Addresses seen in History. Confirm the service separately.'];
+      if(g.RepeatHits)return ['Needs review','Repeat match. Verify the device and destination.'];
+      return ['Needs review',prior?'This device had traffic with '+code+' before. Check this specific destination.':'Limited device history. Check the destination.'];
+    }
+    function refresh(){
+      const counts=new Map(states.map(s=>[s,0]));
+      for(const g of data.Groups){
+        const assessment=assess(g);
+        labels.set(g,assessment);
+        counts.set(assessment[0],counts.get(assessment[0])+1);
+      }
+      line.textContent='Status · '+states.filter(s=>counts.get(s)).map(s=>counts.get(s)+' '+(s==='Needs review'?'to review':s.toLowerCase())).join(' · ');
+      for(const render of renderers.values())render();
+    }
+    function attach(g,description,facts){
+      description.append(' ');
+      const signal=add(description,'span','');signal.className='watch-signal';
+      const note=add(facts,'div','');note.className='watch-assessment';
+      const reason=add(note,'p','');
+      const tools=add(note,'div',''),scope=add(tools,'small',''),options=add(tools,'span','');
+      options.className='watch-options';
+      const mark=add(options,'button','Mark expected'),forget=add(options,'button','Remove mark');
+      mark.type=forget.type='button';
+      const p=g.Pattern;
+      function render(){
+        const [state,text]=labels.get(g);
+        signal.textContent=signal.dataset.state=state;
+        reason.textContent=text;
+        mark.hidden=!saved||!p||state==='Expected';
+        forget.hidden=!p||!saved?.some(m=>m.route===p.Route);
+        if(!p||!saved){scope.textContent=p?'Browser storage unavailable. Marks are off.':'';return;}
+        scope.textContent=(p.Comparable?'Up to 30 days here':'These records only')+' · Alerts stay on';
+      }
+      function choose(remove){
+        const current=readMarks();
+        try{
+          if(!current)throw Error();
+          const previous=records=>records.find(m=>m.route===p.Route);
+          if(JSON.stringify(previous(current))!==JSON.stringify(previous(saved))){
+            saved=current;refresh();refilter();status.textContent='This mark changed. Check it before trying again.';return;
+          }
+          const next=current.filter(m=>m.route!==p.Route);
+          if(!remove)next.unshift({address:p.Address,site:p.Site||'',route:p.Route,proof:p.Proof,device:p.Comparable,
+            direction:recentDirection(g),since:windowOf(g.Records[0]),through,until:Date.now()+markLife});
+          writeMarks(next.slice(0,128));
+          saved=next.slice(0,128);
+          status.textContent=remove?'Mark removed.':'Marked expected in this browser. Alerts stay on.';
+        }catch{
+          scope.textContent=status.textContent='Could not save this mark. Check browser storage.';return;
+        }
+        const focused=options.contains(document.activeElement);
+        refresh();refilter();
+        if(focused&&options.isConnected)(remove?mark:forget).focus({preventScroll:true});
+      }
+      mark.onclick=()=>choose(false);
+      forget.onclick=()=>choose(true);
+      renderers.set(g,render);render();
+    }
+    refresh();
+    return {attach,state:g=>labels.get(g)[0],clear:()=>renderers.clear()};
+  }
+  function routeDetails(parent,g,hasHistory,review){
+    const detail=add(parent,'details','');detail.className='watch-route';
+    const summary=add(detail,'summary','');
+    add(summary,'strong',g.Domain||g.Peer);
+    const description=add(summary,'small',(g.CurrentName||g.Client)+' · '+matches(hits(g)));
+    add(summary,'span',count(g.Records.length,'record')).className='watch-record-count';
+    const port=g.Protocol+(g.Port!=null?' / '+g.Port:'');
+    const client=g.Client+' ('+g.Scope+')';
+    const facts=add(detail,'div','');facts.className='watch-facts';
+    add(facts,'span',client+' ↔ '+g.Peer);
+    const evidence=[g.Provider||g.Service,g.Category,port];
+    if(!g.Domain)evidence.push('No hostname');
+    add(facts,'small',evidence.filter(Boolean).join(' · '));
+    if(g.CurrentName)add(facts,'small','Current label · '+g.CurrentName);
+    const badges=add(facts,'div','');badges.className='watch-badges';
+    if(g.RepeatHits)add(badges,'span',count(hits(g)-g.RepeatHits,'initial match','initial matches')+' · '+count(g.RepeatHits,'repeat'));
+    if(g.PreviouslyReviewed)add(badges,'span','Also seen in History');
+    const prior=previousDays(g);
+    if(prior){
+      const text=prior.Seen?'seen on '+prior.Seen+' of '+prior.Days:'unseen on '+prior.Days;
+      add(badges,'span',code+' '+text+' prior days').className=prior.Seen?'watch-seen':'watch-unseen';
+      add(facts,'small','Device at this address on '+new Date(prior.Day*1000).toISOString().slice(0,10)+' UTC · All services in '+code);
+    }else if(hasHistory)add(badges,'span','Device history unavailable');
+    add(facts,'small','↑ '+g.SentHits.toLocaleString()+' sent · ↓ '+g.ReceivedHits.toLocaleString()+' received');
+    review?.attach(g,description,facts);
+    let drawn=0;
+    function more(){
+      for(const item of g.Records.slice(drawn,drawn+12)){
+        const line=add(detail,'div','');line.className='watch-record';
+        const label=add(line,'span',eventTime(item.Last));
+        add(label,'small',(item.Received?'Received':'Sent')+' · '+matches(item.Hits)+(item.State==='open'?'':' · '+item.State));
+        const inspect=add(line,'button','Investigate');
+        Object.assign(inspect.dataset,{client:g.Client,scope:g.Scope,at:item.Last,alert:item.ID,dataset,
+          advice:[g.Domain,g.Peer,port,g.Category].filter(Boolean).join(' · ')});
+        drawn++;
+      }
+      if(drawn<g.Records.length){
+        const older=add(detail,'button','Show older records');
+        older.onclick=()=>{older.remove();more();};
+      }
+    }
+    detail.ontoggle=()=>{if(detail.open&&!drawn)more();};
+  }
+  const lastMatch=new Intl.DateTimeFormat('en-GB',{timeZone:window.whTime.zone,month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+  function categoryCard(list,category,hasHistory,review){
+    const {kind,routes,total,repeats}=category;
+    const card=add(list,'article','');card.className='watch-category';
+    const title=add(card,'div','');title.className='watch-category-title';
+    add(title,'strong',kind);
+    add(title,'b',matches(total));
+    const peers=new Set(routes.map(g=>g.Peer));
+    add(card,'small',count(peers.size,'remote IP')+' · '+count(repeats,'repeat')+' · Last '+lastMatch.format(new Date(category.last)));
+    const advice=guidance(kind);
+    if(advice)add(card,'p',advice).className='watch-guide';
+    let shown=0;
+    function more(){
+      for(const g of routes.slice(shown,shown+6)){
+        routeDetails(card,g,hasHistory,review);
+        shown++;
+      }
+      if(shown<routes.length){
+        const button=add(card,'button','Show more ('+(routes.length-shown)+')');
+        button.onclick=()=>{button.remove();more();};
+      }
+    }
+    more();
+  }
+  function renderCategories(data,view){
+    const all=data.Groups;
+    const seen=g=>previousDays(g)?.Seen>0,unseen=g=>previousDays(g)?.Seen===0;
+    const familiar=all.filter(seen).length,absent=all.filter(unseen).length;
+    const comparable=familiar+absent;
+    const sample=view==='history'?'History':'Inbox';
+    const summary=add(rows,'div','');summary.className='watch-summary';
+    if(data.Limited)add(summary,'small','Partial sample · Newest 1,024 country records across Inbox and History.');
+    if(!data.Records){
+      add(summary,'p','No '+sample+' records in this sample. Choose Time for all records.');
+      return;
+    }
+    add(summary,'small',sample+' · '+timeRange(data.First,data.Last));
+    const overview=add(summary,'div','');overview.className='watch-overview';
+    add(overview,'strong',matches(data.Hits));
+    const known=data.Hits-data.UnresolvedHits;
+    if(known){
+      const later=data.RepeatHits;
+      const ratio=Math.round(later/known*100);
+      const percent=ratio===100&&later<known?'>99%':ratio===0&&later>0?'<1%':ratio+'%';
+      const share=data.UnresolvedHits?' of '+known.toLocaleString():'';
+      add(overview,'b',count(later,'repeat')+share+' ('+percent+')');
+      const bar=add(summary,'progress','');
+      bar.max=known;bar.value=later;bar.setAttribute('aria-label','Repeat matches');
+      const method=add(summary,'details','');method.className='watch-method';
+      add(method,'summary','How counts work');
+      add(method,'small','Repeats match the same addresses, site, protocol, and port in later 5-minute intervals. Replies count too.');
+      add(method,'small','Prior days cover all services in this country for that device over 3–7 comparable UTC days.');
+      if(view==='open')add(method,'small','Status compares each address pair and service. Directions use the two latest intervals. Keep up to 128 marks in this browser for 30 days. Alerts stay on.');
+      const history=add(method,'small','');history.className='watch-days';
+      history.textContent=comparable?'Prior activity by address pair and service · '+familiar+' seen · '+absent+' unseen · '+(all.length-comparable)+' unavailable':'Device history unavailable';
+      const unnamed=all.filter(g=>!g.Domain).reduce((n,g)=>n+hits(g),0);
+      const prior=all.filter(g=>g.PreviouslyReviewed).reduce((n,g)=>n+hits(g),0);
+      add(method,'small',count(data.Clients,'local address','local addresses')+' · '+count(data.Peers,'remote IP')+' · '+count(data.Records,'record'));
+      if(unnamed)add(method,'small',matches(unnamed)+' without a hostname');
+      if(prior)add(method,'small',matches(prior)+' on connections seen in History. These may include repeats.');
+    }
+    if(data.UnresolvedHits)add(summary,'p',matches(data.UnresolvedHits)+' without enough detail to categorise. Choose Time to see them.');
+    if(!all.length)return;
+    const controls=add(rows,'div','');controls.className='watch-filters';
+    const filter=add(controls,'select','');filter.setAttribute('aria-label','Filter activity');
+    const filters=[
+      ['All activity',()=>true],
+      ['With repeats',g=>g.RepeatHits>0],
+      ['Without repeats',g=>!g.RepeatHits],
+      ['IP only',g=>!g.Domain],
+      ['Ads & analytics',g=>trafficKind(g)==='Ads & analytics']
+    ];
+    const review=view==='open'?watchReview(summary,data,()=>{
+      if(filters[filter.selectedIndex][2]){draw();filter.focus();}
+    }):null;
+    if(review){
+      filters.push(['Exclude expected',g=>review.state(g)!=='Expected',true]);
+      for(const label of states)filters.push([label,g=>review.state(g)===label,true]);
+    }
+    if(view==='open')filters.push(['Also seen in History',g=>g.PreviouslyReviewed]);
+    if(comparable)filters.push(['Seen on prior days',seen],['Unseen on prior days',unseen],['History unavailable',g=>!previousDays(g)]);
+    filters.forEach(([label],i)=>filter.add(new Option(label,String(i))));
+    const search=add(controls,'input','');search.type='search';search.placeholder='Device, site, or category';search.maxLength=253;
+    search.setAttribute('aria-label','Search activity');
+    const displayed=add(rows,'small','');displayed.className='watch-result';displayed.setAttribute('role','status');
+    const list=add(rows,'div','');list.className='watch-list';
+    function draw(){
+      const q=search.value.trim().toLowerCase(),test=filters[filter.selectedIndex][1];
+      const categories=new Map();
+      let total=0;
+      for(const g of all){
+        if(!test(g))continue;
+        const kind=trafficKind(g);
+        if(q&&![kind,kind==='Time sync'?'NTP clock':kind==='Possible connection checks'?'STUN':'',g.Client,g.CurrentName,g.Scope,g.Peer,g.Domain,g.Service,g.Provider,g.Category,g.Protocol,g.Port].join(' ').toLowerCase().includes(q))continue;
+        const last=g.Records[0].Last;
+        if(!categories.has(kind))categories.set(kind,{kind,routes:[],total:0,repeats:0,last});
+        const item=categories.get(kind);
+        item.routes.push(g);
+        item.total+=hits(g);item.repeats+=g.RepeatHits;
+        if(Date.parse(last)>Date.parse(item.last))item.last=last;
+        total+=hits(g);
+      }
+      const selected=[...categories.values()].sort((a,b)=>b.total-a.total);
+      if(review)review.clear();
+      list.replaceChildren();
+      displayed.textContent=count(selected.length,'category','categories')+' · '+matches(total)+' · Most matches first';
+      let shown=0;
+      function append(){
+        for(const item of selected.slice(shown,shown+12)){categoryCard(list,item,comparable>0,review);shown++;}
+        if(shown<selected.length){
+          const more=add(list,'button','More categories ('+(selected.length-shown)+')');
+          more.onclick=()=>{more.remove();append();};
+        }
+      }
+      append();
+      if(!selected.length)add(list,'p','No activity matches these filters.');
+    }
+    search.oninput=filter.onchange=draw;draw();
+  }
+  async function loadCategories(){
+    job?.abort();job=new AbortController();
+    const signal=job.signal,view=archive?'history':'open';
+    status.textContent='Comparing retained records…';
+    try{
+      const q=new URLSearchParams({dataset,country:code,view});
+      const res=await fetch('/api/v1/country-groups?'+q,{signal,cache:'no-store'});
+      if(!res.ok)throw Error();
+      const data=await res.json();
+      if(signal.aborted)return;
+      status.textContent='';renderCategories(data,view);
+    }catch{
+      if(!signal.aborted)status.textContent='Could not load categories. Retry Category or choose Time.';
+    }
+  }
   async function load(cursors){
    job?.abort();job=new AbortController();
    const signal=job.signal;
@@ -2128,19 +2583,29 @@ document.addEventListener('click',async event=>{
     status.textContent='Unable to load records. Close and retry.';
    }
   }
-  function show(id,country){
+  function show(id,country,view='category'){
    dataset=id;code=country;page=null;rows.replaceChildren();form.hidden=!!code;
-   if(!code){countries();field.value='';}prev.hidden=next.hidden=true;
-   dialog.querySelector('h2').textContent=code?'⚑ '+code+' · Occurrences':'IP & domain allowlist';
-   dialog.querySelector('p').textContent=code?'Matches are grouped in five-minute windows. Sites sharing an IP may be unrelated.':'Applies to all devices in the selected country watch. Domains match exactly. An IP covers every service at that address. IDS alerts are unaffected.';
-   if(!dialog.open)dialog.showModal();load(['']);
+   const byCategory=!!code&&view==='category';
+   if(!code){countries();field.value='';}
+   views.hidden=!code;
+   prev.hidden=next.hidden=true;
+   for(const b of views.children)b.setAttribute('aria-pressed',String(view===b.dataset.countryView));
+   dialog.querySelector('h2').textContent=code?'⚑ '+(window.countryShapes?.[code]?.[3]||code)+' · Country watch':'IP & domain allowlist';
+   const note=dialog.querySelector('.country-scroll>.note');
+   note.hidden=byCategory;
+   note.textContent=!code?'Applies to all devices in the selected country watch. Domains match exactly. An IP covers every service at that address. IDS alerts are unaffected.':
+     'Newest first · Includes open and reviewed records. Each record covers one direction.';
+   if(!dialog.open)dialog.showModal();
+   scroll.scrollTop=0;
+   if(byCategory)loadCategories();else load(['']);
   }
+  views.onclick=e=>{const b=e.target.closest('[data-country-view]');if(b)show(dataset,code,b.dataset.countryView);};
   prev.onclick=()=>load(stack.slice(0,-1));
   next.onclick=()=>load([...stack,page.Next]);
   dialog.onclose=()=>{if(!dialog.open)job?.abort();};
   manager?.addEventListener('click',()=>show(local.dataset.dataset,''));
   if(manager)window.prepareTrust=(address,country)=>{
-    for(const d of document.querySelectorAll('dialog[open]'))if(d!==dialog)d.close();
+    for(const d of document.querySelectorAll('dialog[open]'))if(d!==dialog&&d.id!=='settings-dialog')d.close();
     show(local.dataset.dataset,'');field.value=address;
     if([...choice.options].some(o=>o.value===country))choice.value=country;
     else{if(!choice.querySelector('option[value=""]'))choice.prepend(new Option('Choose a country',''));choice.value='';}
@@ -2277,39 +2742,88 @@ if(dailyPlan){
   const status=dailyPlan.querySelector('output'),view=document.getElementById('daily-view');
   document.body.append(view);
   const dates=view.querySelector('select'),report=document.getElementById('daily-report');
-  let current,revision=0;
+  let current,revision=0,loading=false,dirty=false;
   async function archive(headers={},method='GET'){
     const r=await fetch('/api/v1/archive',{method,headers:{'X-Wirehound-CSRF':dailyPlan.dataset.token,...headers},cache:'no-store'});
     if(!r.ok)throw Error('Check available storage and reload Settings.');
     return r.json();
   }
   function estimate(){
-    days.disabled=!enabled.checked;
+    enabled.disabled=!current||loading;
+    days.disabled=enabled.disabled||!enabled.checked;
+    if(refreshDisk)refreshDisk.disabled=loading;
     const n=days.valueAsNumber;
     document.getElementById('daily-estimate').textContent=!enabled.checked?'Off · No new reports':!current?'Checking local disk…':
       n>=1&&n<=current.Capacity?'Up to '+bytes(n*current.BytesPerDay)+' · Grows as reports are saved':'Space available for up to '+current.Capacity+' days.';
-    save.disabled=!current||enabled.checked&&(!Number.isInteger(n)||n<1||n>current.Capacity);
+    save.disabled=enabled.disabled||enabled.checked&&(!Number.isInteger(n)||n<1||n>current.Capacity);
   }
-  function apply(info){
+  const health=document.querySelector('#backup-health [role=status]');
+  const refreshDisk=document.querySelector('[data-check-storage]');
+  function storageInfo(info){
+    if(!health)return;
+    health.replaceChildren();
+    const grid=text(health,'div','');grid.className='backup-grid';
+    const metric=(name,val)=>{
+      const item=text(grid,'div','');
+      text(item,'small',name);text(item,'strong',val);
+    };
+    const {Backups:b,FreeBytes:free,ReserveBytes:reserve}=info;
+    const known=Number.isSafeInteger(free)&&Number.isSafeInteger(reserve);
+    metric('Disk free',known?bytes(free):'Unknown');
+    metric('Keep available',known?bytes(reserve):'Unknown');
+    metric('Above reserve',known&&free>=reserve?bytes(free-reserve):'—');
+    const plan=info.Days?info.Days+' daily reports':'live history';
+    const warning=known&&free<reserve;
+    const message=!known?'Free space unavailable. Check the storage volume before an upgrade.':warning?
+      'Below reserve by '+bytes(reserve-free)+'. Move or compress a verified older backup before adding reports or updating.':
+      'Reserve covers the live database budget, 512 MiB of working space, and room for '+plan+'. A test restore needs additional temporary space.';
+    text(health,'p',message).className=warning?'storage-warning':'note';
+    if(!b){
+      text(health,'p','Backup inventory unavailable. Check the appliance before upgrading.').className='note';return;
+    }
+    const date=new Date(b.AsOf*1000).toISOString().slice(0,16).replace('T',' ');
+    text(health,'b',b.Backups+' database '+(b.Backups===1?'backup':'backups')+' · '+bytes(b.Bytes));
+    const savings=b.OriginalBytes>b.Bytes?' · '+bytes(b.OriginalBytes-b.Bytes)+' saved':'';
+    text(health,'p',b.Compressed+' compressed'+savings+' · Inventory at '+date+' UTC').className='note';
+    text(health,'small','Recorded at maintenance. A backup on this disk cannot protect against disk failure.');
+  }
+  async function loadStorage(){
+    if(loading)return;
+    loading=true;
+    estimate();
+    try{apply(await archive(),!!current&&dirty);}
+    catch(err){
+      status.textContent=err.message;
+      if(health)health.textContent='Storage unavailable. Try refreshing again.';
+    }finally{loading=false;estimate();}
+  }
+  if(refreshDisk)refreshDisk.onclick=loadStorage;
+  function apply(info,keepDraft=false){
     current=info;
-    enabled.checked=!!info.Days;days.value=info.Days||Math.min(365,info.Capacity||365);
+    storageInfo(info);
+    if(!keepDraft){
+      enabled.checked=!!info.Days;
+      days.value=info.Days||Math.min(365,info.Capacity||365);
+      dirty=false;
+    }
     status.textContent=info.Warning||((info.Dates||[]).length+' reports saved'+(info.Days?' · Updated after midnight UTC':''));
     estimate();
   }
-  dailyPlan.oninput=estimate;
+  dailyPlan.oninput=()=>{dirty=true;estimate();};
   dailyPlan.onsubmit=async e=>{
     e.preventDefault();
+    if(loading||!current||enabled.disabled||save.disabled)return;
     const n=enabled.checked?days.valueAsNumber:0;
-    if(n>0&&(n<current.Days||(!current.Days&&current.Dates?.length))&&!await whConfirm('Remove reports older than '+n+' days?'))return;
-    save.disabled=true;
-    try{apply(await archive({'X-Wirehound-Days':String(n)},'POST'));}
-    catch(e){status.textContent=e.message;estimate();}
+    loading=true;estimate();
+    try{
+      if(n>0&&(n<current.Days||(!current.Days&&current.Dates?.length))&&!await whConfirm('Remove reports older than '+n+' days?'))return;
+      apply(await archive({'X-Wirehound-Days':String(n)},'POST'));
+    }catch(err){status.textContent=err.message;}
+    finally{loading=false;estimate();}
   };
-  function loadPlan(){
-    if(!current&&document.body.dataset.page==='settings')archive().then(apply).catch(e=>status.textContent=e.message);
-  }
-  window.addEventListener('hashchange',()=>setTimeout(loadPlan,0));
-  setTimeout(loadPlan,0);
+  window.addEventListener('wh-settings',e=>{
+    if(e.detail==='storage'&&!current)loadStorage();
+  });
   function text(parent,tag,value){
     const item=document.createElement(tag);item.textContent=value;parent.append(item);return item;
   }
@@ -2322,19 +2836,47 @@ if(dailyPlan){
       const total=d.Total;
       report.replaceChildren();
       text(report,'h3',bytes(total.Total)+' · ↓ '+bytes(total.Download)+' · ↑ '+bytes(total.Upload));
-      text(report,'p',d.Minutes+' minutes with recorded internet traffic. Blank hours have no observations.');
+      text(report,'p',d.Minutes+(d.Minutes===1?' minute':' minutes')+' with recorded internet traffic. Blank hours have no observations.');
       const plot=text(report,'div','');plot.className='daily-bars';
       const peak=Math.max(1,...d.Hours.map(x=>Number(x.Total)));
       const detail=text(report,'output','Select an hour for download and upload.');
       for(const h of d.Hours){
         const bar=text(plot,'button','');
         bar.style.gridColumn=Number(h.Name.slice(0,2))+1;
-        bar.style.height=Math.max(4,100*Number(h.Total)/peak)+'%';
+        bar.style.setProperty('--bar-height',Math.max(4,100*Number(h.Total)/peak)+'%');
         bar.title=h.Name+' UTC · ↓ '+bytes(h.Download)+' · ↑ '+bytes(h.Upload);
         bar.setAttribute('aria-label',bar.title);
         bar.onclick=()=>detail.textContent=bar.title;
       }
       if(d.Partial)text(report,'p','Some names or rankings are missing. Totals include all recorded internet traffic.');
+      if(d.Watches?.length||d.WatchLimited){
+        text(report,'h3','Country watch');
+        text(report,'p','Retained matches, including reviewed activity. Time sync is a hint from UDP port 123.'+(d.WatchLimited?' Partial sample.':''));
+        const clock=n=>new Date(n*1000).toISOString().slice(11,19);
+        for(const w of d.Watches||[]){
+          const line=text(report,'div','');line.className='daily-row';
+          text(line,'span',w.Code+' · '+clock(w.First)+' – '+clock(w.Last)+' UTC');
+          text(line,'strong',w.Hits+(w.Hits===1?' match':' matches'));
+          if(w.Clock)text(line,'small',w.Clock+' possible time sync');
+        }
+      }
+      const privacy=d.Privacy?.filter(v=>v.Providers?.length);
+      if(privacy?.length){
+        text(report,'h3','Ads & analytics by device');
+        text(report,'p','Leading providers from named traffic. Already included in usage. No request fields saved here.');
+        for(const device of privacy){
+          const group=text(report,'details','');group.className='saved-providers';
+          const same=d.Privacy.filter(row=>row.Scope===device.Scope&&row.IP===device.IP);
+          const suffix=same.length>1?' · Record '+(same.indexOf(device)+1):'';
+          text(group,'summary',device.IP+' · '+device.Scope+suffix+(device.Limited?' · Partial list':''));
+          for(const v of device.Providers){
+            const line=text(group,'div','');line.className='daily-row';
+            text(line,'span',v.Name);
+            text(line,'strong',bytes(v.Total));
+            text(line,'small',v.Sent==null?'Direction unavailable':'↑ '+bytes(v.Sent)+' · ↓ '+bytes(v.Total-v.Sent));
+          }
+        }
+      }
       for(const group of d.Rankings||[]){
         text(report,'h3',group.Title);
         for(const r of group.Rows){
@@ -2415,6 +2957,8 @@ if(policyForm&&document.getElementById('ad-settings')){
     raw.value=JSON.stringify(cfg,null,2);
     policyForm.refreshRules?.();
     if(editor.open)editor.close();
+    document.getElementById('custom-rules').open=true;
+    if(document.body.dataset.page==='settings')policyForm.scrollIntoView({block:'nearest'});
     message.textContent=add.length?add.length+' added to the editor. Try Dry run before saving.':'Already in the editor.';
   }
   get('check').onclick=()=>run(async()=>{
@@ -2453,7 +2997,12 @@ if(policyForm&&document.getElementById('ad-settings')){
     }
     next();
   }
-  get('open').onclick=()=>run(async()=>{await read();draw();editor.showModal();});
+  get('open').onclick=()=>run(async()=>{
+    const visit=window.whSettings.visit;
+    await read();
+    if(window.whSettings.visit!==visit)return;
+    draw();editor.showModal();
+  });
   editor.querySelector('header button').onclick=()=>editor.close();
   filter.oninput=()=>{if(state)draw();};
   get('add').onsubmit=e=>{
@@ -2506,19 +3055,24 @@ function firewallCommands(ip,windows){
 {
  const root=document.getElementById('endpoint-settings'),token=document.getElementById('local')?.dataset.token;
  if(root&&token){
-  const list=root.querySelector('#endpoint-list'),form=root.querySelector('form'),repeat=root.querySelector('select'),out=root.querySelector('output');
+  const list=document.getElementById('endpoint-list'),form=document.getElementById('endpoint-watch');
+  const repeat=root.querySelector('#ad-repeat'),out=root.querySelector('#watch-feedback'),serviceOut=document.getElementById('service-feedback');
+  const adFields=root.querySelector('#ad-fields');
   let rules,version,busy=false;
   const make=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
   window.whSaveBudget=sync;
   async function sync(change,status=out){
     if(busy){status.textContent='A change is in progress. Try again.';return;}
     busy=true;
+    repeat.disabled=true;
+    if(adFields)adFields.disabled=true;
     try{
       const headers={'X-Wirehound-CSRF':token},options={headers,cache:'no-store'};
       if(change){
         if(!version)throw Error('Reload Settings before editing.');
         const copy=JSON.parse(JSON.stringify(rules));
         change(copy);
+        if(!!copy.AdFields!==!!rules.AdFields)headers['X-Wirehound-Ad-Fields']='change';
         headers['Content-Type']='application/json';headers['If-Match']=version;
         options.method='PUT';options.body=JSON.stringify(copy);
       }
@@ -2531,21 +3085,29 @@ function firewallCommands(ip,windows){
       for(const kind of ['Services','Labels','Watch'])for(const [target,value] of Object.entries(rules[kind])){
         const row=make('div',''),remove=make('button',kind==='Services'?'Remove service':kind==='Labels'?'Remove label':'Stop watching');
         row.append(make('span',kind!=='Watch'?target+' → '+value:'Watching · '+target),remove);
-        remove.onclick=()=>sync(p=>delete p[kind][target]);list.append(row);
+        remove.onclick=()=>sync(p=>delete p[kind][target],serviceOut);list.append(row);
       }
       if(change)status.textContent='Saved on this monitor.';
       window.dispatchEvent(new Event('endpoint-labels'));
       return true;
     }catch(e){status.textContent=e.message;if(rules)repeat.value=String(rules.AdMinutes);}
-    finally{busy=false;}
+    finally{
+      busy=false;
+      repeat.disabled=!rules;
+      if(adFields){adFields.checked=!!rules?.AdFields;adFields.disabled=!rules;}
+    }
   }
   sync();
   form.onsubmit=async e=>{
     e.preventDefault();
     const input=form.querySelector('input'),target=input.value.trim().toLowerCase();
-    if(await sync(p=>{p.Watch={...p.Watch,[target]:true};}))input.value='';
+    if(await sync(p=>{p.Watch={...p.Watch,[target]:true};},serviceOut))input.value='';
   };
   repeat.onchange=()=>sync(p=>{p.AdMinutes=Number(repeat.value);});
+  if(adFields)adFields.onchange=()=>{
+    const enabled=adFields.checked;
+    sync(p=>{p.AdFields=enabled;});
+  };
   // One local label per IP. An association never changes observed evidence or alert policy.
   function paint(slot){
     const ip=slot.dataset.associate, name=slot.dataset.service;

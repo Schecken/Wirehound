@@ -3,8 +3,14 @@
     "description": "Configure Wirehound monitoring",
     "read": {
       "uci": ["wirehound"],
-      "ubus": { "service": ["list"], "network.interface.lan": ["status"] }
+      "ubus": {
+        "system": ["info", "board"],
+        "service": ["list"],
+        "network.interface.lan": ["status"],
+        "wirehound.setup": ["inspect", "volumes"],
+        "wirehound.manage": ["health"]
+      }
     },
-    "write": { "uci": ["wirehound"] }
+    "write": { "uci": ["wirehound"], "ubus": { "wirehound.setup": ["finish"], "wirehound.manage": ["check", "apply"] } }
   }
 }

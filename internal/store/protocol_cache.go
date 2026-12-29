@@ -228,7 +228,8 @@ func (s *inspectorScan) protocolSlice(ctx context.Context, st *Store, tx *sql.Tx
 // At most 120 ms every five seconds. After catching up, check once per bucket.
 func (st *Store) protocolWorker(ctx context.Context, id string) {
 	align := time.Duration(st.settings.History.Rollup) * time.Minute
-	if align != time.Minute && align != 5*time.Minute {
+	monitor := st.settings.MonitorInterface != ""
+	if monitor && align != time.Minute && align != 5*time.Minute {
 		return
 	}
 	ticker := time.NewTicker(5 * time.Second)
@@ -245,11 +246,15 @@ func (st *Store) protocolWorker(ctx context.Context, id string) {
 			}
 			if now.Sub(saved) >= time.Minute {
 				save, stop := context.WithTimeout(ctx, 120*time.Millisecond)
-				st.checkpointBook(save)
+				if monitor {
+					st.checkpointBook(save)
+				} else {
+					st.checkpointReceiver(save)
+				}
 				stop()
 				saved = now
 			}
-			if slow {
+			if slow || !monitor {
 				continue
 			}
 			end := now.Add(-4 * time.Second).UTC().Truncate(align)

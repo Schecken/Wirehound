@@ -113,6 +113,8 @@ func (st *Store) Commit(ctx context.Context, b source.Batch) (source.Stats, erro
 	if b.Live {
 		if b.Dataset == st.settings.ReceiverDataset {
 			writer.activityDelta = make([]activityDelta, 0, min(len(b.Flows), 4096))
+			writer.netFlow = strings.HasPrefix(authority, "v9/")
+			writer.monitored = st.settings.MonitorInterface != "" && authority == "interface/"+st.settings.MonitorInterface
 			if st.settings.MonitorInterface != "" && !writer.evidence && (st.settings.History.Rollup == 1 || st.settings.History.Rollup == 5) {
 				writer.span = int64(st.settings.History.Rollup) * 60
 				writer.bins = map[int64]protocolBin{}
@@ -143,7 +145,7 @@ func (st *Store) Commit(ctx context.Context, b source.Batch) (source.Stats, erro
 			writer.watchLabels = &b.Labels[i]
 		}
 		if i < len(b.Labels) && !writer.evidence {
-			writer.labels = &b.Labels[i]
+			writer.labels = reportLabels(&b.Labels[i])
 		}
 		result, err := writer.apply(ctx, f, local)
 		if err != nil {
@@ -154,16 +156,6 @@ func (st *Store) Commit(ctx context.Context, b source.Batch) (source.Stats, erro
 			stats.Duplicates++
 		case "accepted":
 			stats.Accepted++
-			if writer.evidence && i < len(b.Labels) {
-				l := b.Labels[i]
-				note := strings.TrimSpace(strings.Join([]string{l.MAC, l.Vendor, l.Reason, l.ASN}, " "))
-				if note != "" || l.Name != "" || l.Domain != "" || l.Service != "" || l.Country != "" || l.Category != "" {
-					_, err = tx.ExecContext(ctx, `UPDATE contribution SET identity=coalesce(nullif(identity,''),?),fingerprint=coalesce(nullif(fingerprint,''),?),domain=CASE WHEN domain='Unknown' THEN coalesce(nullif(?,''),domain) ELSE domain END, service=CASE WHEN service='Unknown' THEN coalesce(nullif(?,''),service) ELSE service END,country=CASE WHEN country='Unlocated' THEN coalesce(nullif(?,''),country) ELSE country END,category=CASE WHEN category='Unknown' THEN coalesce(nullif(?,''),category) ELSE category END WHERE dataset=? AND source=? AND epoch=? AND obs=?`, l.Name, note, l.Domain, l.Service, l.Country, l.Category, f.Dataset, f.Source, f.Epoch, f.ID)
-					if err != nil {
-						return stats, err
-					}
-				}
-			}
 		case "baseline":
 			stats.Baselines++
 		case "quarantined":
@@ -220,6 +212,9 @@ func (st *Store) Commit(ctx context.Context, b source.Batch) (source.Stats, erro
 		finish(err == nil)
 	}
 	if err == nil {
+		if writer.netFlow && len(writer.activityDelta) > 0 {
+			st.flushExpiredDays(ctx, first.Received)
+		}
 		st.book.observe(writer.activityDelta, writer.endpoint.ads, b.Dataset, len(b.Flows) > 4096)
 		if len(writer.bins) > 0 {
 			st.stream.merge(writer.bins)
@@ -252,6 +247,8 @@ func previous(ctx context.Context, tx *sql.Tx, f model.Flow) (*accounting.Series
 // between two rows in the same batch.
 type flowWriter struct {
 	activityDelta         []activityDelta
+	netFlow               bool
+	monitored             bool
 	bins                  map[int64]protocolBin
 	span                  int64
 	endpoint              contactBatch
@@ -264,6 +261,7 @@ type flowWriter struct {
 	chart                 minutes
 	labels                *passive.Labels
 	attributed            *sql.Stmt
+	recordedDomain        *sql.Stmt
 	tx                    *sql.Tx
 	receipt, contribution *sql.Stmt
 	evidence              bool
@@ -285,6 +283,15 @@ func newFlowWriter(ctx context.Context, tx *sql.Tx, id string) (*flowWriter, err
 	}
 	return w, nil
 }
+
+// Only the receiver clock can establish the two UTC days open for a late
+// export. An exporter with a skewed clock must not roll the daily book over.
+// Keep its observation in the ordinary ledger and in watch evaluation.
+func withinDailyWindow(f model.Flow) bool {
+	age := f.Received.Unix()/86400 - f.End.Unix()/86400
+	return age == 0 || age == 1
+}
+
 func (w *flowWriter) apply(ctx context.Context, f model.Flow, nets []netip.Prefix) (string, error) {
 	tx := w.tx
 	hash := f.Digest()
@@ -391,8 +398,19 @@ func (w *flowWriter) apply(ctx context.Context, f model.Flow, nets []netip.Prefi
 				bin[label] = v
 			}
 		}
-		if w.activityDelta != nil && (dir == "upload" || dir == "download") && len(w.activityDelta) < 4096 {
-			a := activityDelta{at: f.End.Unix(), scope: f.Scope, ip: local, peer: peer, mac: w.mac, proto: proto, size: d.Bytes, upload: dir == "upload"}
+		var daily *activityDelta
+		if w.activityDelta != nil && (dir == "upload" || dir == "download") && len(w.activityDelta) < 4096 && (!w.netFlow || withinDailyWindow(f)) {
+			a := activityDelta{at: f.End.Unix(), scope: f.Scope, ip: local, peer: peer, mac: w.mac, proto: proto, size: d.Bytes, upload: dir == "upload", netFlow: w.netFlow}
+			a.monitored = w.monitored
+			if l := w.watchLabels; l != nil && a.monitored {
+				// Imported evidence can supersede the passive service. Carry
+				// exclusions separately from the original reporting labels.
+				a.ambiguous = l.MixedHTTP || l.Service == "WireGuard" || strings.Contains(l.Reason, "App override")
+				a.classified = identified(l.Service) || strings.Contains(l.Reason, "nDPI")
+			}
+			if f.VLAN != nil {
+				a.tag = 1 + *f.VLAN
+			}
 			if port != nil {
 				a.port = *port
 			}
@@ -401,9 +419,16 @@ func (w *flowWriter) apply(ctx context.Context, f model.Flow, nets []netip.Prefi
 				a.country = l.Country
 				a.domain = l.Domain
 				a.app = l.Service
+				if strings.HasPrefix(f.Source, "interface/") {
+					a.wireGuardRole = l.WireGuardRole
+				}
 				a.reason = l.Reason
+				if w.endpoint.rules != nil && w.endpoint.rules.AdFields && strings.HasPrefix(f.Source, "interface/") {
+					a.fields = l.AdFields
+				}
 			}
 			w.activityDelta = append(w.activityDelta, a)
+			daily = &w.activityDelta[len(w.activityDelta)-1]
 		}
 		w.watchPeer(f, peer, dir, proto, port)
 		if l := w.labels; l != nil && *l != (passive.Labels{}) {
@@ -414,16 +439,103 @@ func (w *flowWriter) apply(ctx context.Context, f model.Flow, nets []netip.Prefi
 					return "", err
 				}
 			}
-			note := strings.TrimSpace(strings.Join([]string{l.MAC, l.Vendor, l.Reason, l.ASN}, " "))
+			note := observationNote(l)
 			_, err = w.attributed.ExecContext(ctx, f.Dataset, f.Source, f.Epoch, f.ID, f.Scope, f.End.UnixNano(), local, peer, dir, f.Basis, decimal(d.Bytes), decimal(d.Packets), proto, port, l.Name, note, l.Domain, l.Service, l.Country, l.Category)
 		} else {
 			_, err = w.contribution.ExecContext(ctx, f.Dataset, f.Source, f.Epoch, f.ID, f.Scope, f.End.UnixNano(), local, peer, dir, f.Basis, decimal(d.Bytes), decimal(d.Packets), proto, port)
 		}
 		if err == nil && w.evidence {
-			err = annotate(ctx, tx, f.Dataset, "AND source=? AND epoch=? AND obs=?", f.Source, f.Epoch, f.ID)
+			err = w.applyEvidence(ctx, f, daily)
 		}
 	}
 	return d.Disposition, err
+}
+
+func observationNote(l *passive.Labels) string {
+	return strings.TrimSpace(strings.Join([]string{l.MAC, l.Vendor, l.Reason, l.ASN}, " "))
+}
+
+// Preserve watch evaluation against the original connection label. Reports
+// cannot safely credit mixed bytes to any one hostname or service.
+func reportLabels(l *passive.Labels) *passive.Labels {
+	if l == nil || !l.MixedHTTP {
+		return l
+	}
+	return &passive.Labels{MAC: l.MAC, Name: l.Name, Vendor: l.Vendor, Country: l.Country, ASN: l.ASN, Reason: "Ambiguous connection name"}
+}
+
+// Imported evidence takes precedence. Use the final contribution name for
+// this observation only. Local traffic and overflow have no daily entry.
+func (w *flowWriter) applyEvidence(ctx context.Context, f model.Flow, daily *activityDelta) error {
+	if err := annotate(ctx, w.tx, f.Dataset, "AND source=? AND epoch=? AND obs=?", f.Source, f.Epoch, f.ID); err != nil {
+		return err
+	}
+	const where = " WHERE dataset=? AND source=? AND epoch=? AND obs=?"
+	var row *sql.Row
+	l := reportLabels(w.watchLabels)
+	if l != nil {
+		note := observationNote(l)
+		if note != "" || l.Name != "" || l.Domain != "" || l.Service != "" || l.Country != "" || l.Category != "" {
+			const fallback = `UPDATE contribution SET identity=coalesce(nullif(identity,''),?),fingerprint=coalesce(nullif(fingerprint,''),?),
+ domain=CASE WHEN domain='Unknown' THEN coalesce(nullif(?,''),domain) ELSE domain END,
+ service=CASE WHEN service='Unknown' THEN coalesce(nullif(?,''),service) ELSE service END,
+ country=CASE WHEN country='Unlocated' THEN coalesce(nullif(?,''),country) ELSE country END,
+ category=CASE WHEN category='Unknown' THEN coalesce(nullif(?,''),category) ELSE category END` + where
+			args := []any{l.Name, note, l.Domain, l.Service, l.Country, l.Category, f.Dataset, f.Source, f.Epoch, f.ID}
+			if daily == nil {
+				_, err := w.tx.ExecContext(ctx, fallback, args...)
+				return err
+			}
+			row = w.tx.QueryRowContext(ctx, fallback+" RETURNING domain,service", args...)
+		}
+	}
+	if daily == nil {
+		return nil
+	}
+	if row == nil {
+		// Without passive labels there was no fallback update to read from.
+		if w.recordedDomain == nil {
+			stmt, err := w.tx.PrepareContext(ctx, "SELECT domain,service FROM contribution"+where)
+			if err != nil {
+				return err
+			}
+			w.recordedDomain = stmt
+		}
+		row = w.recordedDomain.QueryRowContext(ctx, f.Dataset, f.Source, f.Epoch, f.ID)
+	}
+	// The daily book validates and normalises every source's hostnames.
+	var service string
+	if err := row.Scan(&daily.domain, &service); err != nil {
+		return err
+	}
+	// Imported labels can veto a match but cannot establish the evidence
+	// for one. Preserve conflicts even when the ledger favours the import.
+	if l != nil && l.Domain != "" && l.Domain != daily.domain {
+		daily.ambiguous = true
+	}
+	daily.classified = daily.classified || identified(service)
+	// A recorded name is valid ledger evidence, but a DNS association
+	// cannot apportion a mixed counter between the actual hosts.
+	if w.watchLabels != nil && w.watchLabels.MixedHTTP {
+		daily.domain = ""
+		return nil
+	}
+	if service == "WireGuard" && daily.proto == "UDP" {
+		daily.app = service
+		if l != nil && l.Service == service && strings.HasPrefix(f.Source, "interface/") {
+			daily.wireGuardRole = l.WireGuardRole
+		}
+	}
+	if daily.domain != "" && daily.domain != "Unknown" {
+		daily.reason = "Recorded evidence"
+		if l != nil && l.Domain == daily.domain {
+			daily.reason = l.Reason
+			if w.endpoint.rules != nil && w.endpoint.rules.AdFields && strings.HasPrefix(f.Source, "interface/") {
+				daily.fields = l.AdFields
+			}
+		}
+	}
+	return nil
 }
 
 // Transport is evidence of a port, never proof of content or a specific site.

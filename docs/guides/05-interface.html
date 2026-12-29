@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>From world map to packet · Wirehound</title><link rel="stylesheet" href="guide.css">
+<header><a href="../index.html"><img src="hound.svg" alt="" width="35"> Wirehound</a>
+<a href="index.html">Guides</a><a href="../index.html#start">Get started</a></header>
+<main><nav><a href="index.html">← All guides</a></nav><article><h1 id="from-world-map-to-packet">From world map to packet</h1>
+<p>Use <a href="dashboard.html">the dashboard guide</a> for step-by-step instructions. The map uses local assets. A country describes a network endpoint, never a device’s physical location.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Open</th>
+<th>What to look for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Overview</td>
+<td>Select a country on the map or in the keyboard-accessible list. Check the country filter in <strong>Flows</strong>.</td>
+</tr>
+<tr>
+<td>Usage</td>
+<td>Pick a device and time range. Check how many bytes have a known app or website.</td>
+</tr>
+<tr>
+<td>Flows</td>
+<td>Review endpoints, direction, protocol, time, and volume. Remove the country filter to see other destinations.</td>
+</tr>
+<tr>
+<td>Investigate</td>
+<td>Trace a device, website, or peer. Packet details require retained capture data and inspection access.</td>
+</tr>
+<tr>
+<td>Alerts</td>
+<td>Open the evidence first. Acknowledge one occurrence, or hide eligible repeats and review them in History.</td>
+</tr>
+<tr>
+<td>Settings</td>
+<td>Check the data source, permissions, storage, and capture health before drawing conclusions.</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="files/docs/showcase/guide/map.png" title="Open full-size screenshot"><img alt="Global map with country buttons for China, Hong Kong, and Australia, plus Unlocated" loading="lazy" src="files/docs/showcase/guide/map.png"/></a></p>
+<p><strong>Empty map?</strong> Choose <strong>Unlocated</strong>. In the <a href="quickstart.html#first-run">first demo</a>, all 5,500 bytes initially lack country evidence. Adding labels changes where the bytes appear without increasing the total.</p>
+<p>A flow summary cannot recreate a packet. Missing or expired frames can leave useful timestamps, endpoints, and alert evidence. See <a href="03-data.html#recording-storage">recording storage</a>.</p><footer><a href="index.html">All guides</a><a href="#">Back to top ↑</a></footer></article></main></html>

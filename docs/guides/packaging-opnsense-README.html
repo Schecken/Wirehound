@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wirehound Heavy on OPNsense · lab package · Wirehound</title><link rel="stylesheet" href="guide.css">
+<header><a href="../index.html"><img src="hound.svg" alt="" width="35"> Wirehound</a>
+<a href="index.html">Guides</a><a href="../index.html#start">Get started</a></header>
+<main><nav><a href="index.html">← All guides</a><div class="toc"><a href="#firmware-plugin-installation">Firmware plugin installation</a><a href="#services--wirehound">Services → Wirehound</a><a href="#optional-lan-https">Optional LAN HTTPS</a><a href="#encrypted-history">Encrypted history</a><a href="#scope">Scope</a><a href="#reproduce-in-an-isolated-guest">Reproduce in an isolated guest</a><a href="#service-contract">Service contract</a><a href="#applications-and-ndpi">Applications and nDPI</a><a href="#guest-network">Guest network</a></div><details><summary>On this page</summary><a href="#firmware-plugin-installation">Firmware plugin installation</a><a href="#services--wirehound">Services → Wirehound</a><a href="#optional-lan-https">Optional LAN HTTPS</a><a href="#encrypted-history">Encrypted history</a><a href="#scope">Scope</a><a href="#reproduce-in-an-isolated-guest">Reproduce in an isolated guest</a><a href="#service-contract">Service contract</a><a href="#applications-and-ndpi">Applications and nDPI</a><a href="#guest-network">Guest network</a></details></nav><article><h1 id="wirehound-heavy-on-opnsense--lab-package">Wirehound Heavy on OPNsense · lab package</h1>
+<p>This local FreeBSD amd64 package adds <strong>Services → Wirehound</strong>. The standalone executable does not add this page. Use an isolated test appliance first. Verify the package and keep a separate <a href="heavy-reference.html#capacity-and-confirmed-recovery-copies">history backup</a> before upgrades.</p>
+<h2 id="firmware-plugin-installation">Firmware plugin installation</h2>
+<p><strong>Fresh lab install from a file</strong> · On a disposable, disconnected OPNsense guest with no previous installation or history, verify the package signature and firmware compatibility. As root, run <code>pkg add ./os-wirehound-VERSION.pkg</code> using the actual filename. Open <strong>Services → Wirehound</strong>. For existing installations, follow the <a href="heavy-reference.html#setup-and-recovery">backup and recovery procedure</a> before changing packages.</p>
+<p><strong>System → Firmware → Plugins</strong> lists configured repositories only. With a trusted repository configured, refresh the catalogue, choose <strong>os-wirehound</strong>, and confirm the third-party prompt. Check for other package changes. Installation reloads configd and plugin caches.</p>
+<h2 id="services--wirehound">Services → Wirehound</h2>
+<ol>
+<li>Sign in with the Services Wirehound privilege. Choose an enabled LAN or optional interface with a static IPv4 address. Existing history is tied to its interface and network. Back up before changing either.</li>
+<li>Choose a free dashboard port (1024–65535, default 8787). Start with loopback and an <a href="quickstart.html#same-host-opnsense-trial--freebsd-amd64">SSH tunnel</a>, or <a href="#optional-lan-https">configure LAN access</a>.</li>
+<li>Select <a href="11-operator.html#offline-plugin-manager">plugin access</a>. <strong>Applications only</strong> is the lightest option for service names. Install and enable individual plugins under <strong>Settings → Plugins</strong>.</li>
+<li>Check <strong>Enable Wirehound now and at boot</strong> and choose <strong>Save and apply</strong>. Verify that capture counters increase. Applying interrupts monitoring briefly. Clear the checkbox and save to disable startup. A widget stop is temporary.</li>
+<li>Choose <strong>Open dashboard</strong> if a LAN address is configured. <strong>Refresh</strong> discards unsaved edits.</li>
+</ol>
+<p><strong>Receive local Suricata alerts</strong> starts a loopback UDP listener on port 5514 after restart. It works in sampled mode. <a href="quickstart.html#receive-from-a-local-ids">Configure the sender separately</a>. Leave it off unless needed.</p>
+<p>If startup fails, check settings and service status. Wirehound attempts to restore the previous files and running state. A failed restore requires operator recovery. An unconfirmed trial locks edits. Appliance <code>config.xml</code> saves form settings only. Back up history, credentials, and generated files separately. Reapply settings after restoring the appliance configuration.</p>
+<p><a href="files/docs/showcase/guide/setup-opnsense.png" title="Open full-size screenshot"><img alt="OPNsense Services → Wirehound with HTTPS, dashboard password, and encrypted GELI storage selected" loading="lazy" src="files/docs/showcase/guide/setup-opnsense.png"/></a></p>
+<h2 id="optional-lan-https">Optional LAN HTTPS</h2>
+<p>Keep loopback access unless you need a LAN listener. For a monitored private IPv4 /24 with a static address, run <code>sh packaging/opnsense/setup-https.sh LAN_ADDRESS</code> once as root from verified source on the appliance. It creates a one-year self-signed certificate and a legacy credential. Restart Wirehound and apply <strong>LAN dashboard access</strong>.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Who can view traffic and change dashboard settings</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HTTPS · dashboard password</td>
+<td>Anyone with the shared Wirehound password. Use at least 12 characters. Leave blank on later saves to keep it. This is separate from OPNsense.</td>
+</tr>
+<tr>
+<td>HTTPS · sign-in required</td>
+<td>Users with the legacy credential in the root-only file <code>/usr/local/etc/wirehound-https/access</code>.</td>
+</tr>
+<tr>
+<td>HTTPS · shared settings</td>
+<td>Everyone on the permitted LAN, without a Wirehound login.</td>
+</tr>
+<tr>
+<td>HTTP · shared settings</td>
+<td>Everyone on the permitted LAN. Traffic and controls are unencrypted.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Prefer HTTPS with a password. Use <strong>Download public certificate</strong> on the authenticated Services page and compare its SHA-256 fingerprint before trusting it. Some clients require a trusted issuing CA. Never distribute the private key. Back up the HTTPS directory separately. No WAN rule is needed.</p>
+<h2 id="encrypted-history">Encrypted history</h2>
+<p><strong>History location → Encrypted GELI volume</strong> is optional. Unlock the volume outside Wirehound. Mount UFS directly from its <code>/dev/*.eli</code> provider at <code>/mnt/wirehound</code>. The root-owned mount must allow root writes and service traversal (for example 0755). Wirehound creates a private <code>data</code> directory.</p>
+<p>Mount before startup or restart after unlock. An unverifiable provider prevents protected startup. Switching storage selects existing data without moving it. The default path is <code>/var/db/wirehound</code>. See <a href="heavy-reference.html#optional-encrypted-storage">performance, migration, and recovery</a>.</p>
+<h2 id="scope">Scope</h2>
+<p>Use the LAN side. The monitor opens read-only, non-promiscuous BPF capture and drops to the service account. It aggregates matching endpoints, ports, protocol, and VLAN for about a second. Offloads, tunnels, fragmentation, and same-switch traffic can hide activity.</p>
+<ul>
+<li><strong>Sampled modes</strong> usually copy 96 bytes and up to 2 KiB for selected packets.</li>
+<li><strong>All plugins</strong> permits 16 KiB transient copies, including payload. <a href="10-packet-rules.html">Suricata</a> runs only when enabled and uses additional memory.</li>
+<li><strong>Appliance limits</strong> include two-second refresh, one-minute summaries, a 2 GiB metadata budget, and a 192 MiB soft Go memory limit. Actual memory can exceed this. Recording and policy delivery start disabled. Detail can expire early under pressure. Collection stops at the storage guard. Monitor drops and disk use under load.</li>
+</ul>
+<h2 id="reproduce-in-an-isolated-guest">Reproduce in an isolated guest</h2>
+<ol>
+<li><a href="packaging-heavy-README.html">Stage pinned engine inputs</a> with the Go cache populated. Transfer <code>dist/opnsense/bundle.tar</code> to a clean, disconnected amd64 OPNsense guest. Verify against <code>SHA256SUMS</code>, extract privately, and run <code>sh build.sh</code>. The bundle is build input.</li>
+<li>Before installing, run <code>WIREHOUND_DISPOSABLE_VM=yes sh standalone-test.sh</code>. Expect privilege drop, authenticated API access, and 384 upload bytes. Compare the FreeBSD executable hash with the same standalone build.</li>
+<li>Only in that disposable guest, run <code>WIREHOUND_DISPOSABLE_VM=yes sh guest-test.sh</code>. It creates an account, interfaces, and test data, then installs and removes the package. Destroy the guest afterwards. Never run these tests on a working gateway.</li>
+</ol>
+<h2 id="service-contract">Service contract</h2>
+<p>The package leaves initial interface selection to the operator. A root-owned /usr/local/etc/wirehound.lan contains one line with two fields, for example <code>em1 192.0.2.0/24</code>. There is no shell evaluation. The service refuses unconfigured startup. Use the OPNsense service controls or /usr/local/etc/rc.d/wirehound with start, status, restart or stop. Refresh configd after installing or removing actions. The private /var/run/wirehound/access.txt contains a one-time code. Forward loopback port 8787 over SSH using the same port at both ends. Do not open a WAN listener.</p>
+<p>On rollback stop the service and remove os-wirehound. Preserve /var/db/wirehound, the LAN configuration and service account for recovery. Verify the process and listener have exited. No firewall, interface, DNS or NetFlow changes are needed for normal service operation.</p>
+<h2 id="applications-and-ndpi">Applications and nDPI</h2>
+<p>Apply <strong>Applications + nDPI</strong>, then install and enable both in the plugin manager. Standalone Heavy uses <code>--apps-ndpi --plugin-dir /absolute/catalog</code>.</p>
+<p>Every five seconds the reader accepts up to 384 packet prefixes, at most six per untagged TCP or UDP tuple. Its deadline is three seconds. Labels can apply to that tuple for 90 seconds. Existing names take priority. Skipped samples still count toward traffic totals. Check classification and failure counts on the plugin card.</p>
+<p>Standalone <code>--eve-metadata /absolute/readable/eve.json</code> reads up to the last MiB every five seconds. It uses unambiguous recent TLS or HTTP names matching both endpoints and ports. It leaves external service permissions alone.</p>
+<p>Rebuilding nDPI requires the four pinned packages in <code>packaging/heavy/ndpi.sha256</code> alongside engine inputs.</p>
+<h2 id="guest-network">Guest network</h2>
+<p>On FreeBSD amd64, an optional second LAN can share the primary monitor. Place a single line in the root-owned file <code>/usr/local/etc/wirehound.guest</code> with the guest interface name and its assigned private IPv4 address including the prefix length, for example <code>vlan10 10.20.0.1/24</code>. Use a distinct subnet. Restart only Wirehound. Remove the file and restart Wirehound to return to one interface.</p>
+<p>The standalone equivalent is <code>--guest-interface vlan10 --guest-cidr 10.20.0.1/24</code>. Use the LAN side of the router. The two capture devices share one dataset and the main dashboard access rules. Traffic crossing both LANs is counted once. Only the configured guest IPv4 range is added. Same-switch traffic, offloaded packets and clients hidden behind another NAT may be absent.</p>
+<p>Watch for missed frames and offloaded traffic after adding the second interface.</p>
+<h3 id="before-expanding-a-gateway-disk">Before expanding a gateway disk</h3>
+<p>Schedule a recording pause. Preserve a separate, verified cold backup and test a restore. Check the current database with the operator script from this checkout. It requires the SQLite command line tool and can take several minutes on a large database.</p>
+<pre><code class="language-sh">sh packaging/opnsense/check-history.sh /var/db/wirehound/wirehound.db
+</code></pre>
+<p>Use the actual history path if storage is encrypted. Keep Wirehound stopped through the shutdown, disk change, restart, and filesystem growth. Record the existing startup preference and prevent automatic startup during the maintenance window. Verify that the collector has exited before taking a powered-off snapshot. Never move an active swap partition.</p>
+<p>Run the check on the stopped database before maintenance, after reboot before growing the filesystem, and again after growth. Compare the minute counts and saved report checksums. Stop on any error or unexplained difference. Preserve the database, journals, and snapshot together. Do not automatically repair, replace, or merge history.</p>
+<p>Once the checks pass, restore the startup preference and verify that capture and new minutes advance. Repeat the check after resumed writes. A check during recording holds a read transaction, so allow space for the write-ahead log. Monitor storage during long checks. These checks can detect structural and reference errors but cannot prove that every historical observation was recorded.</p><footer><a href="index.html">All guides</a><a href="#">Back to top ↑</a></footer></article></main></html>

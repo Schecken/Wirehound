@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/netip"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -162,11 +163,19 @@ func TestAlertQueueDrain(t *testing.T) {
 
 type packetPipe struct {
 	bytes.Buffer
-	calls int
+	calls, largest int
+	short          bool
 }
 
-func (p *packetPipe) Write(b []byte) (int, error) { p.calls++; return p.Buffer.Write(b) }
-func (p *packetPipe) Close() error                { return nil }
+func (p *packetPipe) Write(b []byte) (int, error) {
+	p.calls++
+	p.largest = max(p.largest, len(b))
+	if p.short {
+		return len(b) - 1, nil
+	}
+	return p.Buffer.Write(b)
+}
+func (p *packetPipe) Close() error { return nil }
 
 func TestCoalescedPipe(t *testing.T) {
 	w := worker{queue: make(chan []byte, 100), free: make(chan []byte, 100)}
@@ -180,8 +189,49 @@ func TestCoalescedPipe(t *testing.T) {
 	var out packetPipe
 	var engine Engine
 	engine.write(&w, &out)
-	if !bytes.Equal(expected.Bytes(), out.Bytes()) || out.calls >= 100 || len(w.free) != 100 {
+	if !bytes.Equal(expected.Bytes(), out.Bytes()) || out.calls >= 100 || out.largest > 32<<10 || len(w.free) != 100 {
 		t.Fatal(out.calls, len(w.free))
+	}
+}
+
+func TestAlertBurstPipe(t *testing.T) {
+	// One 200 ms tick at 4,200 packets/s. Each record carries the PCAP
+	// header, Ethernet header and 506 IP bytes used by the appliance test.
+	const frames, size = 840, 16 + 14 + 506
+	for _, short := range []bool{false, true} {
+		w := worker{queue: make(chan []byte, frames), free: make(chan []byte, frames)}
+		if short {
+			// Exercise the broken-pipe path with a child that has already exited.
+			w.cmd = exec.Command(os.Args[0], "-test.run=^$")
+			if err := w.cmd.Run(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for range frames {
+			w.queue <- bytes.Repeat([]byte{1}, size)
+		}
+		close(w.queue)
+		out := packetPipe{short: short}
+		var engine Engine
+		engine.write(&w, &out)
+		_, skipped, _ := engine.Stats()
+		if short {
+			if out.calls != 1 || skipped != frames {
+				t.Fatalf("broken pipe: %d writes, %d skipped", out.calls, skipped)
+			}
+		} else if out.calls != 14 || out.largest > 32<<10 || out.Len() != frames*size || skipped != 0 {
+			t.Fatalf("burst: %d writes, %d bytes, %d skipped", out.calls, out.Len(), skipped)
+		}
+		if len(w.free) != frames {
+			t.Fatal("lost packet buffers")
+		}
+		zero := make([]byte, size)
+		for range frames {
+			b := <-w.free
+			if len(b) != 0 || !bytes.Equal(b[:size], zero) {
+				t.Fatal("recycled frame retained packet data")
+			}
+		}
 	}
 }
 

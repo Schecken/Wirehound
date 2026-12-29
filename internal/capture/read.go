@@ -18,6 +18,7 @@ const MaxFile = 1 << 30
 
 type Stats struct{ Frames, Accepted, Unsupported, Truncated, Fragments, Malformed int }
 type Frame struct {
+	Stacked                                                                      bool // Multiple VLAN tags cannot be represented by a single passive identity.
 	bodyStart, bodyEnd                                                           int
 	Tagged, HasPorts                                                             bool
 	Number, Link, Interface, Original, Protocol, IPBytes, SrcPort, DstPort, VLAN int
@@ -264,6 +265,67 @@ func (f Frame) Transport() ([]byte, bool) {
 	return f.Data[f.bodyStart:f.bodyEnd], true
 }
 
+// DatagramPrefix bounds UDP metadata to the transport header and the first
+// twelve bytes. A short snapshot must agree with the original IP datagram.
+// The result aliases the capture buffer and must never be retained.
+func (f Frame) DatagramPrefix() []byte {
+	if f.Protocol != 17 || f.Fragment || !f.HasPorts || f.bodyStart <= 0 ||
+		f.bodyEnd > f.Original || f.bodyEnd-f.bodyStart < 8 || len(f.Data)-f.bodyStart < 8 {
+		return nil
+	}
+	end := min(f.bodyStart+20, f.bodyEnd, len(f.Data))
+	b := f.Data[f.bodyStart:end:end]
+	if int(binary.BigEndian.Uint16(b[4:])) != f.bodyEnd-f.bodyStart {
+		return nil
+	}
+	return b
+}
+
+// ClippedHeader exposes only connection metadata from a short snapshot.
+// TCP needs its flags. UDP/443 uses a marker and version, plus at most
+// the public Initial header of a reply. Neither exposes a message body.
+func (f Frame) ClippedHeader() []byte {
+	if f.Fragment || !f.HasPorts || f.bodyStart <= 0 || f.bodyStart > len(f.Data) ||
+		f.bodyEnd <= len(f.Data) || f.bodyEnd > f.Original {
+		return nil
+	}
+	b := f.Data[f.bodyStart:]
+	switch f.Protocol {
+	case 6:
+		if len(b) >= 20 {
+			if n := int(b[12]>>4) * 4; n >= 20 && n <= len(b) {
+				return b[:n:n]
+			}
+		}
+	case 17:
+		if f.SrcPort == 443 || f.DstPort == 443 {
+			p := f.DatagramPrefix()
+			if len(p) >= 13 && p[8]&0x80 != 0 {
+				// A server can issue a new connection ID. Expose only its
+				// bounded ID fields, empty token and public packet length.
+				if f.SrcPort == 443 && p[8]&0xe0 == 0xc0 && len(b) >= 15 && b[13] <= 20 {
+					i := 14 + int(b[13])
+					if i < len(b) && b[i] <= 20 {
+						end := i + 1 + int(b[i])
+						if end+2 <= len(b) && b[end] == 0 {
+							width := 1 << (b[end+1] >> 6)
+							if width <= 2 && end+1+width <= len(b) {
+								end += 1 + width
+								return b[:end:end]
+							}
+						}
+					}
+				}
+				return p[:13:13]
+			}
+			if len(p) >= 9 {
+				return p[:9:9]
+			}
+		}
+	}
+	return nil
+}
+
 func Decode(f *Frame, s *Stats) {
 	b := f.Data
 	truncated := len(b) < f.Original
@@ -296,6 +358,7 @@ func Decode(f *Frame, s *Stats) {
 				bad()
 				return
 			}
+			f.Stacked = f.Tagged
 			f.Tagged = true
 			f.VLAN = read(b) & 4095
 			typ = read(b[2:])

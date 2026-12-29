@@ -72,10 +72,9 @@ func (o *observation) add(k patternKey, peer, domain string, u, d uint64) {
 		o.limited = true
 		return
 	}
-	weight := u + d
-	if k.kind == spike {
-		weight = u
-	}
+	// Every current rule measures uploads. A big download from another
+	// host of the same service must not become the example upload peer.
+	weight := u
 	if t.peer == "" || weight > t.biggest {
 		t.biggest = weight
 		t.peer = peer
@@ -113,28 +112,30 @@ func (b *behavior) learn(start int64, o observation) []behaviorAlert {
 		}
 	}
 	var alerts []behaviorAlert
-	counts := map[address]int{}
+	type baseline struct {
+		count int
+		total uint64
+	}
+	baselines := map[address]baseline{}
 	for k, t := range o.traffic {
 		day := b.devices[k.device]
 		if day == nil || !ready || day.last < start-86400 {
 			continue
 		}
-		count, ok := counts[k.device]
-		var total uint64
-		if !ok || k.kind == spike {
-			count = 0
+		base, ok := baselines[k.device]
+		if !ok {
 			for i, seen := range day.active {
 				if seen {
-					count++
-					total += uint64(day.kb[i])
+					base.count++
+					base.total += uint64(day.kb[i])
 				}
 			}
-			counts[k.device] = count
+			baselines[k.device] = base
 		}
-		if count < 12 {
+		if base.count < 12 {
 			continue
 		}
-		size := t.up + t.down
+		unusual := t.up >= 50_000_000 && t.up > t.down && t.up/1000*uint64(base.count) >= 3*base.total
 		emit := func(rule int, title string) {
 			// The domain and peer must come from the same retained row.
 			if domain := watchDomain(t.domain); domain != "" && domain != k.label && domain != t.peer {
@@ -144,11 +145,11 @@ func (b *behavior) learn(start int64, o observation) []behaviorAlert {
 		}
 		switch k.kind {
 		case spike:
-			mean := total / uint64(count)
+			mean := base.total / uint64(base.count)
 			if t.up >= 50000000 && t.up/1000 >= 5*mean {
 				emit(spike, fmt.Sprintf("Upload spike · %d MB in 5 min · usual %d MB", t.up/1000000, mean/1000))
 			}
-			if size >= 20000000 && start-day.last > 6*3600 {
+			if unusual && start-day.last > 6*3600 {
 				complete := true
 				for i := 1; i <= 72; i++ {
 					if b.coverage[(int(slot)+288-i)%288] != 5 {
@@ -157,7 +158,7 @@ func (b *behavior) learn(start int64, o observation) []behaviorAlert {
 					}
 				}
 				if complete {
-					emit(returning, fmt.Sprintf("Active after 6 h quiet · %d MB in 5 min", size/1000000))
+					emit(returning, fmt.Sprintf("After 6 quiet hours · %d MB sent in 5 min", t.up/1000000))
 				}
 			}
 		case destination, newApp:
@@ -165,11 +166,13 @@ func (b *behavior) learn(start int64, o observation) []behaviorAlert {
 			if *until > start || table[k] >= start-86400 {
 				continue
 			}
-			if k.kind == destination && size >= 10000000 {
-				emit(destination, fmt.Sprintf("New destination in 24 h · %s · %d MB in 5 min", k.label, size/1000000))
+			// Require unusual outbound volume. Large downloads and their
+			// acknowledgements alone are weak evidence of a problem.
+			if k.kind == destination && unusual {
+				emit(destination, fmt.Sprintf("New destination in 24 h · %s · %d MB sent in 5 min", k.label, t.up/1_000_000))
 			}
-			if k.kind == newApp && size >= 2000000 {
-				emit(newApp, fmt.Sprintf("%s · First seen on this device in 24 h · %d MB in 5 min", k.label, size/1000000))
+			if k.kind == newApp && unusual {
+				emit(newApp, fmt.Sprintf("%s · New in 24 h · %d MB sent in 5 min", k.label, t.up/1000000))
 			}
 		}
 	}
@@ -284,8 +287,12 @@ func (st *Store) observe(ctx context.Context, id string, now time.Time, b *behav
 		for _, a := range alerts {
 			// One notification per rule and device per UTC day, including restarts.
 			keyID := "packet/behavior/" + key(a.device.scope, a.device.ip, a.rule, start/86400)
+			revision := 1
+			if a.rule == destination || a.rule == newApp || a.rule == returning {
+				revision = 2
+			}
 			_, e = tx.ExecContext(ctx, `INSERT OR IGNORE INTO signature(dataset,id,at,scope,src,dst,rule,revision,title,severity,action,verdict,hits,first_ns,transport)
-   VALUES(?,?,?,?,?,?,?,1,?,3,'alert','observed',1,?,'')`, id, keyID, (start+300)*1e9-1, a.device.scope, a.device.ip, a.peer, a.rule, a.title, start*1e9)
+   VALUES(?,?,?,?,?,?,?,?,?,3,'alert','observed',1,?,'')`, id, keyID, (start+300)*1e9-1, a.device.scope, a.device.ip, a.peer, a.rule, revision, a.title, start*1e9)
 			if e != nil {
 				return e
 			}

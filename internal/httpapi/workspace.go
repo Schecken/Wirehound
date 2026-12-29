@@ -46,12 +46,13 @@ type defaultSpace struct {
 }
 
 type diagram struct {
-	Space     *defaultSpace            `json:"space,omitempty"`
-	Positions map[string]gridPoint     `json:"positions,omitempty"`
-	VPN       []string                 `json:"vpn,omitempty"`
-	Order     []string                 `json:"order,omitempty"`
-	Groups    []diagramGroup           `json:"groups"`
-	Devices   map[string]displayChoice `json:"devices"`
+	SubnetNames map[string]string        `json:"subnetNames,omitempty"`
+	Space       *defaultSpace            `json:"space,omitempty"`
+	Positions   map[string]gridPoint     `json:"positions,omitempty"`
+	VPN         []string                 `json:"vpn,omitempty"`
+	Order       []string                 `json:"order,omitempty"`
+	Groups      []diagramGroup           `json:"groups"`
+	Devices     map[string]displayChoice `json:"devices"`
 }
 
 func parseDiagram(raw []byte) (*diagram, bool) {
@@ -64,8 +65,14 @@ func parseDiagram(raw []byte) (*diagram, bool) {
 	if s := view.Space; s != nil && (!s.valid() || s.Columns < 1 || s.Rows < 1 || s.Columns > 64-s.X || s.Rows > 128-s.Y) {
 		return nil, false
 	}
-	if len(view.Positions) > 1024 || len(view.VPN) > 16 {
+	if len(view.Positions) > 1024 || len(view.VPN) > 16 || len(view.SubnetNames) > 64 {
 		return nil, false
+	}
+	for cidr, name := range view.SubnetNames {
+		prefix, err := netip.ParsePrefix(cidr)
+		if err != nil || prefix.Masked().String() != cidr || !validDisplayName(name) || strings.TrimSpace(name) == "" {
+			return nil, false
+		}
 	}
 	for id, pos := range view.Positions {
 		if !validDeviceKey(id) || !pos.valid() {

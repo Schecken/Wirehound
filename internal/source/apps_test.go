@@ -60,7 +60,11 @@ func TestApplicationAccounting(t *testing.T) {
 	for _, app := range []*passive.Applications{nil, apps} {
 		dir := &countingDirectory{appDirectory: appDirectory{app}}
 		w := window{nets: []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}, index: make(map[directionKey]int), observer: passive.Observer{Directory: dir}}
-		for _, f := range []capture.Frame{frame(false, initial), frame(true, make([]byte, 100)), frame(true, make([]byte, 200))} {
+		// Use short QUIC headers for replies. Arbitrary zero-filled UDP
+		// datagrams on this socket cannot establish continuity.
+		reply := make([]byte, 200)
+		reply[0] = 0x40
+		for _, f := range []capture.Frame{frame(false, initial), frame(true, reply[:100]), frame(true, reply)} {
 			m.add(&w, f, time.Unix(100, 0))
 		}
 		if app != nil && dir.calls != 0 || app == nil && dir.calls == 0 {

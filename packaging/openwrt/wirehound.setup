@@ -1,0 +1,141 @@
+#!/bin/sh
+# rpcd first-run helper. No caller-supplied commands, paths or plaintext passwords.
+case "$1:$2" in
+ list:) echo '{"inspect":{},"volumes":{},"finish":{"network":"s","volume":"s","access":"s","verifier":"s","port":"s","revision":"s"}}'; exit 0;;
+ call:inspect|call:volumes|call:finish) ;;
+ *) exit 1;;
+esac
+umask 077
+. /lib/functions.sh
+. /lib/functions/network.sh
+. /etc/init.d/wirehound
+config=/etc/config/wirehound
+init=/etc/init.d/wirehound
+volume_tool=/usr/libexec/wirehound-volume
+error() { printf '{"error":"%s"}\n' "$1"; exit 0; }
+revision() { sha256sum "$config" | cut -d' ' -f1; }
+pending() {
+ [ "$(uci -q get wirehound.main.setup_pending)" = 1 ] &&
+ [ "$(uci -q get wirehound.main.enabled)" = 0 ] &&
+ [ -z "$(uci -q changes wirehound)" ]
+}
+# Use exactly the same netifd checks as service startup.
+eligible() {
+ local network="$1" access=loopback port=8787
+ router_network
+}
+list_volumes() {
+ json_add_array volumes
+ for name in $("$volume_tool" @list); do
+  json_add_string "" "$name"
+ done
+ json_close_array
+}
+if [ "$2" = volumes ]; then
+ . /usr/share/libubox/jshn.sh
+ json_init
+ list_volumes
+ json_dump
+ exit 0
+fi
+if [ "$2" = inspect ]; then
+ . /usr/share/libubox/jshn.sh
+ pending || error changed
+ json_init
+ json_add_string revision "$(revision)"
+ json_add_array networks
+ for scope in lan guest; do
+  if eligible "$scope"; then
+   json_add_object ""
+   json_add_string name "$scope"
+   json_add_string device "$device"
+   json_add_string subnet "$subnet"
+   json_close_object
+  fi
+ done
+ json_close_array
+ list_volumes
+ json_dump
+ exit 0
+fi
+
+# Serialize first-run attempts. Reject stale browser tabs and active installations.
+exec 9</etc/openwrt_release
+flock -n 9 || error busy
+IFS= read -r -n 2048 body
+field() { printf '%s\n' "$body" | jsonfilter -e "@.$1" 2>/dev/null; }
+pending && [ "$(field revision)" = "$(revision)" ] || error changed
+"$init" running >/dev/null 2>&1 && error changed
+network=$(field network)
+access=$(field access)
+port=$(field port)
+volume=$(field volume)
+verifier=$(field verifier)
+case "$access" in
+ password)
+  [ "${#verifier}" = 96 ] || error password
+  case "$verifier" in *[!a-f0-9]*) error password;; esac ;;
+ loopback) [ -z "$verifier" ] || error password ;;
+ *) error access ;;
+esac
+case "$network" in lan|guest) ;; *) error network;; esac
+router_network || error network
+if [ -n "$volume" ]; then
+ case "${volume#luks:}" in ''|*[!a-zA-Z0-9_-]*) error volume;; esac
+ "$volume_tool" "$volume" >/dev/null 2>&1 || error volume
+fi
+# Reject a conflicting listener before enabling capture, even for loopback.
+hex=$(printf '%04X' "$port") || error port
+if awk -v p=":$hex" '$4=="0A" && substr($2,length($2)-4)==p {found=1} END{exit !found}' /proc/net/tcp /proc/net/tcp6 2>/dev/null; then
+ error port
+fi
+tmp=$(mktemp -d /tmp/wh-setup.XXXXXX) || error save
+dirty=0
+boot=0
+"$init" enabled && boot=1
+cleanup() {
+ if [ "$dirty" = 1 ]; then
+  "$init" stop >/dev/null 2>&1
+  [ "$boot" = 1 ] || "$init" disable >/dev/null 2>&1
+  mv -f "$backup" "$config" || return 1
+ fi
+ [ -z "$next_file" ] || rm -f "$next_file"
+ [ -z "$backup" ] || rm -f "$backup"
+ rm -rf "$tmp"
+}
+next_file=
+backup=
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+mkdir "$tmp/delta" && cp "$config" "$tmp/wirehound" || error save
+# Stage only this package, leaving other LuCI changes alone.
+{
+ printf "set wirehound.main.network='%s'\n" "$network"
+ printf "set wirehound.main.port='%s'\n" "$port"
+ printf "set wirehound.main.access='%s'\n" "$access"
+ printf "set wirehound.main.volume='%s'\n" "$volume"
+ printf "set wirehound.main.verifier='%s'\n" "$verifier"
+ echo "set wirehound.main.enabled='1'"
+ echo 'delete wirehound.main.setup_pending'
+ echo 'commit wirehound'
+} | uci -q -c "$tmp" -t "$tmp/delta" batch >/dev/null || error save
+pending && [ "$(field revision)" = "$(revision)" ] || error changed
+[ "$(uci -q -c "$tmp" -t "$tmp/delta" get wirehound.main.enabled)" = 1 ] || error save
+next_file=$(mktemp /etc/config/.wh-next.XXXXXX) || error save
+cp "$tmp/wirehound" "$next_file" || error save
+backup=$(mktemp /etc/config/.wh-setup.XXXXXX) || error save
+cp "$config" "$backup" || error save
+dirty=1
+mv -f "$next_file" "$config" || error save
+"$init" enable >/dev/null 2>&1 && "$init" restart >/dev/null 2>&1 || error start
+for i in 1 2 3 4 5 6; do
+ sleep 1
+ if "$init" running >/dev/null 2>&1 &&
+    wget -q -T 2 -Y off -O /dev/null "http://127.0.0.1:$port/" 2>/dev/null; then
+  dirty=0
+  rm -f "$backup"
+  echo '{"ok":true}'
+  exit 0
+ fi
+done
+error start

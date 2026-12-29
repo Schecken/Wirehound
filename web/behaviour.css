@@ -1,0 +1,20 @@
+/* Country watch behaviour labels are local review aids. Keep the reason
+   and action next to the specific records to which they apply. */
+#country-rows .watch-evaluation{color:#d8e7f5;font-weight:550}
+#country-rows .watch-route summary small{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;min-width:0;overflow-wrap:anywhere}
+.watch-signal{display:inline-flex;align-items:center;gap:6px;color:#c8d8eb;font-size:13px;font-weight:600}
+.watch-signal:before{content:"";width:.45rem;height:.45rem;flex:none;background:currentColor;border-radius:50%}
+.watch-signal[data-state=New]{color:#9fd1ff}
+.watch-signal[data-state=Changed]{color:#ffd08a}
+.watch-signal[data-state=Expected]{color:var(--mint)}
+.watch-assessment{margin-top:4px;padding:10px 12px;background:#0e1c28;border-radius:8px;min-width:0}
+.watch-assessment p{font:14px/1.5 system-ui,sans-serif;color:#d9e7f2;margin:0 0 6px}
+.watch-assessment div{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.watch-assessment small{flex:1 1 12rem}
+.watch-options{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);max-width:100%;gap:6px}
+#country-rows .watch-assessment button{min-height:44px;font:600 14px/1.4 system-ui,sans-serif}
+@media(max-width:440px){
+ .watch-options{width:100%}
+ #country-rows .watch-assessment button{padding:8px 4px;font-size:13px}
+ .watch-assessment{padding:10px}
+}

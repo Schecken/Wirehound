@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -48,36 +49,82 @@ func split(part, total string) int {
 	return int(n.Quo(n, d).Int64())
 }
 
+func byteShare(part, total string) string {
+	share := split(part, total)
+	if share == 0 && part != "0" {
+		return "<0.1%"
+	}
+	return fmt.Sprintf("%d.%d%%", share/10, share%10)
+}
+
+// The store excludes peer names from AdCheckedBytes. Use the same outside
+// denominator for the headline and progress bar. Usage always retains all bytes.
+func (v *view) nameContext(a model.AdCheck, total string) {
+	var all, named, checked, tunnel, peer big.Int
+	for _, value := range []struct {
+		n    *big.Int
+		text string
+	}{{&all, total}, {&named, a.HostnameBytes}, {&checked, a.AdCheckedBytes},
+		{&tunnel, a.WireGuardBytes}, {&peer, a.WireGuardNamed}} {
+		if _, ok := value.n.SetString(value.text, 10); !ok || value.n.Sign() < 0 {
+			return
+		}
+	}
+	if named.Cmp(&all) > 0 || checked.Cmp(&named) > 0 {
+		return
+	}
+	if tunnel.Cmp(&all) > 0 || peer.Cmp(&named) > 0 || peer.Cmp(&tunnel) > 0 {
+		return
+	}
+	all.Sub(&all, &tunnel)
+	named.Sub(&named, &peer)
+	if named.Cmp(&all) > 0 || checked.Cmp(&named) > 0 {
+		return
+	}
+	v.NamesLimited = checked.Cmp(&named) < 0
+	v.AdBase = all.String()
+	if tunnel.Sign() == 0 {
+		return
+	}
+	v.TunnelBytes = tunnel.String()
+	v.TunnelShare = byteShare(a.WireGuardBytes, total)
+	if all.Sign() > 0 {
+		v.OutsideCoverage = byteShare(named.String(), all.String())
+	}
+}
+
 type view struct {
-	traceNames                                   map[string]displayChoice
-	Ads                                          *model.AdContacts
-	AdPartial                                    bool
-	AdChecked                                    bool
-	Notifications                                bool
-	ArchiveAvailable                             bool
-	GuestCIDR                                    string
-	CaptureWarning, CaptureDetail, CounterDetail string
-	Archive                                      bool
-	Offset                                       int
-	LastTraffic                                  string
-	WatchCountries                               string
-	LANRules                                     bool
-	Viewer, Plain, PluginCatalog                 bool
-	Gateway                                      string
-	Plugins                                      []config.Plugin
-	Directory                                    *intel.Status
-	MonitorInterface                             string
-	PacketCoverage                               string
-	PacketRuleStatus                             string
-	PrivateEngine                                bool
-	FeedStatus, FeedURL                          string
-	Receiver, Rolling                            bool
-	Refresh                                      int
-	Admin, InspectAccess, ExportAccess           bool
-	Privacy                                      string
-	CSRF                                         string
-	Inputs                                       map[string]string
-	Query                                        url.Values
+	ProviderChanges                                   []model.ProviderChange
+	traceNames                                        map[string]displayChoice
+	Ads                                               *model.AdContacts
+	AdCheckedBytes, AdCoverage, AdSampleNote          string
+	AdBase, TunnelBytes, TunnelShare, OutsideCoverage string
+	NamesLimited                                      bool
+	Notifications                                     bool
+	ArchiveAvailable                                  bool
+	GuestCIDR, MainCIDR                               string
+	CaptureWarning, CaptureDetail, CounterDetail      string
+	Archive                                           bool
+	Offset                                            int
+	LastTraffic                                       string
+	WatchCountries                                    string
+	LANRules                                          bool
+	Viewer, Plain, PluginCatalog, EncryptedStorage    bool
+	Gateway                                           string
+	Plugins                                           []config.Plugin
+	Directory                                         *intel.Status
+	MonitorInterface                                  string
+	PacketCoverage                                    string
+	PacketRuleStatus                                  string
+	PrivateEngine                                     bool
+	FeedStatus, FeedURL                               string
+	Receiver, Rolling                                 bool
+	Refresh                                           int
+	Admin, InspectAccess, ExportAccess                bool
+	Privacy                                           string
+	CSRF                                              string
+	Inputs                                            map[string]string
+	Query                                             url.Values
 
 	Selection                         model.Selection
 	Inspect                           *model.Inspection
@@ -197,6 +244,7 @@ func (h *server) overview(ctx context.Context, w http.ResponseWriter, r *http.Re
 	v := view{Admin: h.settings.Admin(), InspectAccess: h.settings.Inspect(), ExportAccess: h.settings.Export(), Privacy: contracts.Privacy, CSRF: h.csrf, Profile: h.settings.Profile}
 	v.Notifications = h.settings.Notifier != nil
 	v.PluginCatalog = h.settings.Plugins != nil
+	v.EncryptedStorage = h.settings.Storage.RequireEncryption
 	if ctx.Value(viewerKey{}) == true {
 		v.Viewer = true
 		v.LANRules = h.settings.Admin() && h.settings.ReceiverDataset != ""
@@ -261,7 +309,25 @@ func (h *server) overview(ctx context.Context, w http.ResponseWriter, r *http.Re
 				v.GuestCIDR = h.settings.GuestPrefix.String()
 			}
 			if h.lan != nil {
-				v.Gateway = strings.Split(h.lan.host, ":")[0]
+				if host, _, err := net.SplitHostPort(h.lan.host); err == nil {
+					v.Gateway = host
+				}
+			}
+			// Prefer the most specific monitored network containing the gateway.
+			// Headless receivers use the first configured local prefix.
+			gateway, _ := netip.ParseAddr(v.Gateway)
+			best := -1
+			for _, network := range h.settings.LocalNetworks {
+				if !network.IsValid() || network.Masked() == h.settings.GuestPrefix.Masked() {
+					continue
+				}
+				if v.MainCIDR == "" {
+					v.MainCIDR = network.Masked().String()
+				}
+				if network.Contains(gateway) && network.Bits() > best {
+					best = network.Bits()
+					v.MainCIDR = network.Masked().String()
+				}
 			}
 			v.MonitorInterface = h.settings.MonitorInterface
 			v.ArchiveAvailable = v.Admin && v.MonitorInterface != "" && h.settings.History.Rollup == 1
@@ -312,6 +378,14 @@ func (h *server) overview(ctx context.Context, w http.ResponseWriter, r *http.Re
 		}
 	}
 	panel := r.Header.Get("X-Wirehound-Panel")
+	if html && v.Receiver && v.Rolling && (panel == "" || panel == "inbox") && r.Header.Get("X-Wirehound-Inbox") != "history" &&
+		(r.Header.Get("X-Wirehound-Offset") == "" || r.Header.Get("X-Wirehound-Offset") == "0") && f == (model.Filter{Dataset: v.Dataset, From: f.From}) {
+		if reader, ok := h.data.(interface {
+			ProviderChanges(time.Time) []model.ProviderChange
+		}); ok {
+			v.ProviderChanges = reader.ProviderChanges(h.now())
+		}
+	}
 	if html && panel != "" {
 		var s model.Summary
 		var err error
@@ -487,9 +561,12 @@ func (h *server) overview(ctx context.Context, w http.ResponseWriter, r *http.Re
 			return
 		}
 		s = *r.Report
-		v.Ads = r.AdContacts
-		v.AdPartial = r.Limited || r.MissingDetail || r.ObservedMinutes < r.WindowMinutes
-		v.AdChecked = true
+		s.AdCheck = r.AdCheck
+		if r.MissingDetail || r.ObservedMinutes < r.WindowMinutes {
+			v.AdSampleNote = "Some minutes lack readings or detail"
+		} else if r.Limited {
+			v.AdSampleNote = "Limited site or peer detail"
+		}
 		if r.MissingDetail {
 			s.Coverage = "Partial · older detail expired"
 		}
@@ -571,16 +648,27 @@ func (h *server) overview(ctx context.Context, w http.ResponseWriter, r *http.Re
 	if len(s.Trace) > 0 {
 		v.traceNames = h.sharedDevices(f.Dataset)
 	}
+	if v.Receiver {
+		v.Ads = s.AdCheck.AdContacts
+		v.AdCheckedBytes = s.AdCheck.AdCheckedBytes
+		v.nameContext(s.AdCheck, s.Total)
+	}
 	if reader, ok := h.data.(interface {
-		AdSample([]model.Rank) *model.AdContacts
-	}); ok && !v.AdChecked && v.Receiver {
+		AdSample([]model.Rank) (*model.AdContacts, string)
+	}); ok && v.AdCheckedBytes == "" && v.Receiver {
 		for _, ranking := range s.Rankings {
 			if ranking.Title == "Domains" {
-				v.Ads = reader.AdSample(ranking.Rows)
-				v.AdPartial, v.AdChecked = true, true
+				v.Ads, v.AdCheckedBytes = reader.AdSample(ranking.Rows)
+				v.AdSampleNote = "Leading domains only"
 				break
 			}
 		}
+	}
+	if v.AdBase == "" && s.AdCheck.WireGuardBytes == "" {
+		v.AdBase = s.Total // Legacy sources may lack tunnel detail.
+	}
+	if v.AdCheckedBytes != "" && v.AdBase != "0" && v.AdBase != "" {
+		v.AdCoverage = byteShare(v.AdCheckedBytes, v.AdBase)
 	}
 	v.Result = &s
 	var output bytes.Buffer

@@ -15,6 +15,46 @@ import (
 	"wirehound/internal/source"
 )
 
+func TestDiagramAddressReuse(t *testing.T) {
+	st := openTest(t, settings(t))
+	defer st.Close()
+	start := time.Date(2026, 1, 2, 9, 0, 0, 0, time.UTC)
+	end := start.Add(time.Minute)
+	b := source.Batch{Next: source.Position{Line: 1}, Live: true, Dataset: "reuse", Networks: []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}}
+	client := netip.MustParseAddr("192.0.2.10")
+	port := uint16(443)
+	for i, labels := range []passive.Labels{
+		{MAC: "02:00:00:00:00:10", Name: "office-printer.local", Reason: "mDNS · hostname"},
+		{MAC: "02:00:00:00:00:11"},
+	} {
+		at := start.Add(time.Duration(i+1) * time.Second)
+		b.Flows = append(b.Flows, model.Flow{
+			Kind: "flow", Version: 1, Scope: "lan", Dataset: b.Dataset, Source: "interface/test0",
+			Epoch: "one", Generation: "one", ID: strconv.Itoa(i + 1), Start: at, End: at, Received: at,
+			Src: client, Dst: netip.MustParseAddr("198.51.100.1"), DstPort: &port, Protocol: 6,
+			Counter: "delta", Final: true, Basis: "ip", Bytes: 200, Packets: 1,
+		})
+		b.Labels = append(b.Labels, labels)
+	}
+	if _, err := st.Commit(t.Context(), b); err != nil {
+		t.Fatal(err)
+	}
+	for _, layout := range []string{"wires", "devices", "live"} {
+		q := model.LocalQuery{Layout: layout, Filter: model.Filter{Dataset: b.Dataset, From: &start, To: &end}}
+		if layout == "live" {
+			q.Layout, q.DiagramAt, q.To = "wires", end, nil
+		}
+		got, err := st.Local(t.Context(), q)
+		if err != nil || len(got.Hosts) != 1 {
+			t.Fatalf("%s: %v %v", layout, got.Hosts, err)
+		}
+		h := got.Hosts[0]
+		if h.Name != "" || h.Icon != "device" || h.MAC != "" {
+			t.Errorf("%s attributed a mixed address: %+v", layout, h)
+		}
+	}
+}
+
 func TestHistoricalDiagramMatchesSQL(t *testing.T) {
 	ctx := t.Context()
 	st := openTest(t, settings(t))

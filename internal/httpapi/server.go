@@ -431,11 +431,11 @@ func (h *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
-	case "/pulse.js", "/marks.js", "/applications.js", "/countries.js", "/style.css", "/hound.svg", "/world.svg", "/app.js", "/time.js", "/profile.js", "/local.js", "/household.js":
+	case "/pulse.js", "/marks.js", "/applications.js", "/countries.js", "/style.css", "/hound.svg", "/world.svg", "/app.js", "/time.js", "/profile.js", "/local.js", "/household.js", "/settings.js", "/settings.css", "/privacy.js", "/privacy.css", "/behaviour.css":
 		b, _ := web.Assets.ReadFile(r.URL.Path[1:])
-		if r.URL.Path == "/pulse.js" || r.URL.Path == "/marks.js" || r.URL.Path == "/applications.js" || r.URL.Path == "/countries.js" || r.URL.Path == "/app.js" || r.URL.Path == "/time.js" || r.URL.Path == "/profile.js" || r.URL.Path == "/local.js" || r.URL.Path == "/household.js" {
+		if strings.HasSuffix(r.URL.Path, ".js") {
 			head.Set("Content-Type", "text/javascript")
-		} else if r.URL.Path == "/style.css" {
+		} else if strings.HasSuffix(r.URL.Path, ".css") {
 			head.Set("Content-Type", "text/css")
 		} else {
 			head.Set("Content-Type", "image/svg+xml")
@@ -464,7 +464,7 @@ func (h *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if viewer {
 		switch r.URL.Path {
-		case "/", "/api/v1/pulse", "/api/v1/endpoint", "/api/v1/country-events", "/api/v1/alert-flows", "/api/v1/inspector", "/api/v1/local", "/api/v1/trend", "/api/v1/workspace", "/api/v1/hostname":
+		case "/", "/api/v1/pulse", "/api/v1/privacy-incidents", "/api/v1/privacy-history", "/api/v1/endpoint", "/api/v1/country-events", "/api/v1/country-groups", "/api/v1/alert-flows", "/api/v1/inspector", "/api/v1/local", "/api/v1/trend", "/api/v1/workspace", "/api/v1/hostname":
 		default:
 			fail(w, 403, "viewer", "Read-only LAN viewer.")
 			return
@@ -514,6 +514,27 @@ func (h *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.export(ctx, w, r)
+	case "/api/v1/country-groups":
+		q := r.URL.Query()
+		reader, ok := h.data.(interface {
+			CountryGroups(context.Context, string, string, string) (model.CountryGroups, error)
+		})
+		if !ok || len(q) != 3 || len(q["dataset"]) != 1 || len(q["country"]) != 1 || len(q["view"]) != 1 {
+			fail(w, 400, "country", "Select a country watch.")
+			return
+		}
+		result, e := reader.CountryGroups(ctx, q.Get("dataset"), q.Get("country"), q.Get("view"))
+		if e != nil {
+			fail(w, 400, "country", "Could not group country records.")
+			return
+		}
+		if names := h.sharedDevices(q.Get("dataset")); len(names) > 0 {
+			for i := range result.Groups {
+				g := &result.Groups[i]
+				g.CurrentName = names[model.AddressKey(q.Get("dataset"), g.Scope, g.Client)].Name
+			}
+		}
+		reply(w, 200, result)
 	case "/api/v1/country-events":
 		q := r.URL.Query()
 		reader, ok := h.data.(interface {
@@ -545,7 +566,52 @@ func (h *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		labelFlows(q.Get("dataset"), result.Flows, h.sharedDevices(q.Get("dataset")))
 		reply(w, 200, result)
+	case "/api/v1/privacy-incidents":
+		reader, ok := h.data.(interface {
+			PrivacyIncidents(context.Context, string, int64) (model.PrivacyIncidents, error)
+		})
+		now := h.now().UTC().Truncate(24 * time.Hour)
+		if r.URL.RawQuery == "day=yesterday" {
+			now = now.AddDate(0, 0, -1)
+		} else if r.URL.RawQuery != "day=today" {
+			fail(w, 400, "privacy", "Choose today or yesterday.")
+			return
+		}
+		if !ok || h.settings.ReceiverDataset == "" || h.settings.MonitorInterface == "" || h.settings.History.Rollup != 1 || r.ContentLength != 0 {
+			fail(w, 404, "privacy", "Detailed history unavailable.")
+			return
+		}
+		report, err := reader.PrivacyIncidents(ctx, h.settings.ReceiverDataset, now.Unix())
+		if err != nil {
+			fail(w, 503, "privacy", "History busy. Try again shortly.")
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		reply(w, 200, report)
+	case "/api/v1/privacy-history":
+		h.privacyHistory(ctx, w, r, viewer)
 	case "/api/v1/pulse":
+		if r.URL.RawQuery == "week=1" && h.settings.ReceiverDataset != "" {
+			reader, ok := h.data.(interface {
+				ChartWeek(context.Context, string, time.Time) ([]model.ChartDay, error)
+			})
+			if !ok {
+				fail(w, 404, "week", "Daily comparison unavailable.")
+				return
+			}
+			now := h.now().UTC()
+			days, e := reader.ChartWeek(ctx, h.settings.ReceiverDataset, now)
+			if e != nil {
+				fail(w, 503, "week", "History busy. Try again shortly.")
+				return
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			reply(w, 200, struct {
+				Now  int64
+				Days []model.ChartDay
+			}{now.Unix(), days})
+			return
+		}
 		if r.URL.RawQuery == "probe=1" && h.settings.ReceiverDataset != "" {
 			reader, ok := h.data.(interface {
 				MonitorProbe(context.Context, string) (model.MonitorProbe, error)
@@ -574,6 +640,21 @@ func (h *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if e != nil {
 			fail(w, 503, "pulse", "History busy. Try again shortly.")
 			return
+		}
+		// The store returns an isolated snapshot. A shared viewer can see
+		// the ordinary traffic report, but never the new field evidence.
+		if viewer || !h.settings.Inspect() || h.settings.MonitorInterface == "" {
+			v.AdFieldCheck = nil
+			for _, day := range []*model.Daily{v.Today, v.Yesterday} {
+				if day == nil {
+					continue
+				}
+				for _, d := range day.Devices {
+					for i := range d.AdDestinations {
+						d.AdDestinations[i].Fields = nil
+					}
+				}
+			}
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		reply(w, 200, v)

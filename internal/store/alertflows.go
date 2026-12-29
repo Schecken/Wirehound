@@ -60,6 +60,7 @@ func (st *Store) AlertFlows(ctx context.Context, dataset, id string) (model.Aler
 		where += " AND end_ns>=? AND end_ns<=? AND local_addr=? AND peer=? AND direction IN ('upload','download')"
 		args = append(args, first, last, src, dst)
 		if anchor.Rule == 9900041 {
+			out.Match = "Port 22 traffic with this address in the last five minutes before the alert. Earlier transfers may also count."
 			where += " AND proto='TCP' AND port=22"
 		}
 	} else if obs.Valid && strings.HasPrefix(id, "packet/upload/") {
@@ -154,6 +155,7 @@ func (st *Store) AlertFlows(ctx context.Context, dataset, id string) (model.Aler
 			if prior != nil && !prior.Partial && prior.Last-prior.First >= 72000 {
 				d := prior.Devices[key(scope, client, mac)]
 				if d != nil && !d.Limited && activeHours(d) >= 12 && d.Identity == key(scope, mac) {
+					d.ProbableProviders = nil // outside the alert evidence
 					out.Baseline = d
 				}
 			}
@@ -164,16 +166,22 @@ func (st *Store) AlertFlows(ctx context.Context, dataset, id string) (model.Aler
 		if order == "ASC" {
 			minAt, maxAt = last+1, last+int64(30*time.Minute)
 		}
-		rows, e := st.reader.QueryContext(extra, `SELECT at,id,coalesce(title,'Alert') FROM
-   (SELECT at,id,title,scope,src,dst FROM signature WHERE dataset=? AND at BETWEEN ? AND ? ORDER BY at `+order+` LIMIT 128)
+		rows, e := st.reader.QueryContext(extra, `SELECT at,id,coalesce(title,'Alert'),coalesce(rule,0),coalesce(revision,0),coalesce(dst,'') FROM
+   (SELECT at,id,title,scope,src,dst,rule,revision FROM signature WHERE dataset=? AND at BETWEEN ? AND ? ORDER BY at `+order+` LIMIT 128)
    WHERE id!=? AND scope=? AND (src=? OR dst=?) LIMIT 8`, dataset, minAt, maxAt, id, scope, client, client)
 		if e != nil {
 			break
 		}
 		for rows.Next() {
 			var n model.NearbyAlert
-			var at int64
-			if rows.Scan(&at, &n.ID, &n.Title) == nil {
+			var at, rule, revision int64
+			var destination string
+			if rows.Scan(&at, &n.ID, &n.Title, &rule, &revision, &destination) == nil {
+				review := model.AlertReview{ID: n.ID}
+				describeNotice(&review, rule, revision, "", destination, scope)
+				if review.Headline != "" {
+					n.Title = review.Headline
+				}
 				n.At = time.Unix(0, at).UTC()
 				out.Nearby = append(out.Nearby, n)
 			}

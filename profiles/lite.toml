@@ -19,3 +19,7 @@ enabled = false
 ring_mib = 0
 [delivery]
 enabled = false
+
+# Require an unlocked, OS-managed encrypted data volume and backup destination.
+[storage]
+require_encryption = false

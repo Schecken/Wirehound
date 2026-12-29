@@ -123,7 +123,7 @@ function whConfirm(message){
     }
   };
   $('download').onclick=()=>request('learn-export');
-  $('forget').onclick=async()=>{if(await whConfirm('Clear all training history, remove the model and stop automatic learning?'))request('learn-remove');};
+  $('forget').onclick=async()=>{if(await whConfirm('Clear all training history, remove the model, and stop automatic learning?'))request('learn-remove');};
   $('choose-upload').onclick=()=>$('upload').click();
   $('upload').onchange=async e=>{
     const f=e.target.files[0];e.target.value='';if(!f)return;
@@ -184,7 +184,7 @@ function whConfirm(message){
   window.assignApplication=domain=>{
     $('Domain').value=domain;
     $('Service').value='';$('Category').value='';$('Icon').value='';
-    location.hash='ai-editor';
+    if(!window.whSettings?.go('ai-editor'))location.hash='ai-editor';
     requestAnimationFrame(()=>{$('Service').focus({preventScroll:true});$('editor').scrollIntoView({block:'center'});});
   };
 })();

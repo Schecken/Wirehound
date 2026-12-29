@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Heavy operator guide · Wirehound</title><link rel="stylesheet" href="guide.css">
+<header><a href="../index.html"><img src="hound.svg" alt="" width="35"> Wirehound</a>
+<a href="index.html">Guides</a><a href="../index.html#start">Get started</a></header>
+<main><nav><a href="index.html">← All guides</a><div class="toc"><a href="#setup-and-recovery">Setup and recovery</a><a href="#offline-plugin-manager">Offline plugin manager</a><a href="#what-can-affect-the-gateway">What can affect the gateway</a><a href="#capacity-and-confirmed-recovery-copies">Capacity and confirmed recovery copies</a><a href="#optional-encrypted-storage">Optional encrypted storage</a><a href="#alert-management">Alert management</a></div><details><summary>On this page</summary><a href="#setup-and-recovery">Setup and recovery</a><a href="#offline-plugin-manager">Offline plugin manager</a><a href="#what-can-affect-the-gateway">What can affect the gateway</a><a href="#capacity-and-confirmed-recovery-copies">Capacity and confirmed recovery copies</a><a href="#optional-encrypted-storage">Optional encrypted storage</a><a href="#alert-management">Alert management</a></details></nav><article><h1 id="heavy-operator-guide">Heavy operator guide</h1>
+<p>Use Heavy for local traffic analysis on OPNsense. Start with app names and add deeper inspection only if you need it. For standalone FreeBSD, commands, and troubleshooting, see the <a href="heavy-reference.html">technical reference</a>.</p>
+<h2 id="setup-and-recovery">Setup and recovery</h2>
+<ol>
+<li>Verify the package signature against an independently trusted key. Try the <a href="packaging-opnsense-README.html">OPNsense installation</a> in an isolated lab first.</li>
+<li>Open <strong>Services → Wirehound</strong>. Select the LAN you want to monitor. Keep the dashboard on loopback and forward port <strong>8787</strong> over SSH, or configure <a href="packaging-opnsense-README.html#optional-lan-https">LAN HTTPS</a> with a password.</li>
+<li>Choose plugin access below. For normal operation, <strong>Enable Wirehound now and at boot</strong> starts collection when you <strong>Save and apply</strong>. Leave automatic startup off during a supervised trial.</li>
+<li>Open the dashboard. In <strong>Settings → Monitoring</strong>, check that capture counts rise while a device uses the internet. Check for dropped traffic before enabling more inspection.</li>
+</ol>
+<h2 id="offline-plugin-manager">Offline plugin manager</h2>
+<p>Choose the lowest level that answers your question. Applying a change briefly interrupts recording.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>You want to see</th>
+<th>Plugin access</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Traffic totals and devices</td>
+<td>Off</td>
+</tr>
+<tr>
+<td>App names from known websites</td>
+<td>Applications only</td>
+</tr>
+<tr>
+<td>More app matches from samples up to 2 KiB</td>
+<td>Applications + nDPI</td>
+</tr>
+<tr>
+<td>Service clues from Athar or packet alerts from Suricata</td>
+<td>All plugins, up to 16 KiB per frame</td>
+</tr>
+</tbody>
+</table></div>
+<p>Open <strong>Settings → Plugins</strong> as an administrator. Select <strong>Requirements</strong> to see what each plugin needs, then <a href="heavy-reference.html#offline-plugin-manager">install and enable it</a>.</p>
+<p><a href="files/docs/showcase/guide/heavy-plugins.png" title="Open full-size screenshot"><img alt="The Plugins panel lists Applications, nDPI, and Athar with links to their requirements" loading="lazy" src="files/docs/showcase/guide/heavy-plugins.png"/></a></p>
+<h2 id="what-can-affect-the-gateway">What can affect the gateway</h2>
+<p>Wirehound reads copies of traffic. It shares the gateway’s CPU, memory, and disk. If routing or DNS slows down, stop monitoring and <a href="heavy-reference.html#what-can-affect-the-gateway">check resource use</a>. Keep independent console access and a tested off-device backup before making changes.</p>
+<h2 id="capacity-and-confirmed-recovery-copies">Capacity and confirmed recovery copies</h2>
+<p>Open <strong>Settings → Storage &amp; history → Refresh storage</strong>. <strong>Above reserve</strong> must cover a fresh backup and a separate test restore. If space is tight, postpone the upgrade. Keep the previous package, configuration, and original history.</p>
+<h3 id="test-a-restore-from-a-compressed-cold-backup">Test a restore from a compressed cold backup</h3>
+<p>Follow the <a href="heavy-reference.html#test-a-restore-from-a-compressed-cold-backup">restore procedure for your backup format</a>. Restore to an unused directory. Verify the saved totals before switching.</p>
+<h3 id="first-install-recovery-drill">First-install recovery drill</h3>
+<p>Run recovery tests only on a disposable guest. Never run guest-test.sh on a household gateway. <a href="packaging-opnsense-README.html">Review installation safeguards</a>.</p>
+<h2 id="optional-encrypted-storage">Optional encrypted storage</h2>
+<p>Encryption is off by default. The operating system manages the key.</p>
+<h3 id="enable-and-verify">Enable and verify</h3>
+<p>Prepare an encrypted volume and test the recovery key first. Changing locations leaves earlier history on the original disk. <a href="heavy-reference.html#enable-and-verify">Follow the migration and verification steps</a>.</p>
+<h2 id="alert-management">Alert management</h2>
+<p>Select <strong>Investigate</strong> to check the traffic behind a match. <strong>Acknowledge</strong> handles one occurrence. <strong>Don’t show again</strong> moves <a href="heavy-reference.html#alert-management">matching repeats</a> to History for everyone. Hiding a country watch covers all devices.</p>
+<h3 id="send-alerts-to-ntfy-telegram-or-discord">Send alerts to ntfy, Telegram, or Discord</h3>
+<p>The <a href="heavy-reference.html#send-alerts-to-ntfy-telegram-or-discord">phone alert setup</a> requires OpenWrt. The OPNsense plugin cannot send the full inbox directly.</p><footer><a href="index.html">All guides</a><a href="#">Back to top ↑</a></footer></article></main></html>

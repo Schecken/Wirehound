@@ -88,3 +88,37 @@ func TestEndpointSettings(t *testing.T) {
 		t.Fatal(h.endpoints)
 	}
 }
+
+func TestSavedTagServiceSurvivesCatalogueExpansion(t *testing.T) {
+	const saved = `{"www.googletagmanager.com":{"Provider":"Local","Category":"Analytics"}}`
+	h := &server{settings: config.Settings{DataDir: t.TempDir()}}
+	list, ok := decodeAds([]byte(saved), nil)
+	if !ok || savePreferences(h.settings.DataDir, "ad-services.json", list) != nil {
+		t.Fatal("fixture")
+	}
+	existing, ok := h.readAds()
+	if !ok {
+		t.Fatal("pre-upgrade list rejected")
+	}
+	updated, ok := decodeAds([]byte(strings.TrimSuffix(saved, "}")+`,"example.org":{"Provider":"Other","Category":"Ads"}}`), existing)
+	if !ok {
+		t.Fatal("cannot preserve local entry")
+	}
+	if s, ok := updated.Lookup(policy.GoogleTagHost); !ok || s.Provider != "Local" || s.Purpose(policy.GoogleTagHost) != "" {
+		t.Fatal(s)
+	}
+	if _, ok := decodeAds([]byte(saved), policy.AdList{}); ok {
+		t.Fatal("new shadow entry allowed")
+	}
+	if _, ok := decodeAds([]byte(strings.Replace(saved, "Local", "Changed", 1)), existing); ok {
+		t.Fatal("edit bypassed catalogue protection")
+	}
+	removed, ok := decodeAds([]byte("{}"), existing)
+	if s, found := removed.Lookup(policy.GoogleTagHost); !ok || !found || s.Provider != "Google" {
+		t.Fatal("missing builtin after removal")
+	}
+	removed["googletagmanager.com"] = policy.AdService{Category: "Analytics", Provider: "Local"}
+	if s, _ := removed.Lookup(policy.GoogleTagHost); s.Provider != "Local" {
+		t.Fatal("shadowed local parent")
+	}
+}

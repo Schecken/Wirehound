@@ -1,0 +1,27 @@
+[Unit]
+Description=Wirehound optional local DNS evidence
+After=network-online.target pihole-FTL.service
+StartLimitIntervalSec=120
+StartLimitBurst=4
+
+[Service]
+DynamicUser=yes
+SupplementaryGroups=pihole
+LoadCredential=feed:/etc/wirehound-dns/feed
+ExecStart=/usr/local/bin/wirehound-dns %d/feed /var/log/pihole/pihole.log
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET
+UMask=0077
+Environment=GOMAXPROCS=1 GOMEMLIMIT=12MiB
+MemoryMax=32M
+CPUQuota=5%
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

@@ -74,7 +74,7 @@ const watchVersion = "max(a.at)||'/'||count(*)||'/'||sum(a.hits)"
 func countryCards(ctx context.Context, tx *sql.Tx, s *model.Summary, dataset, where string, args []any, mode string) error {
 	// The newest matching record supplies context for the card. Break ties
 	// by ID in the same order as CountryEvents, including in History.
-	rows, err := tx.QueryContext(ctx, "SELECT a.title,count(*),sum(a.hits),max(a.at),substr(max(printf('%020d',a.at)||a.id),21),"+watchVersion+watchJoin+where+watchOnly+" GROUP BY a.title ORDER BY max(a.at) DESC,a.title", args...)
+	rows, err := tx.QueryContext(ctx, "SELECT a.title,count(*),sum(a.hits),max(a.at),substr(max(printf('%020d',a.at)||a.id),21),"+watchVersion+",max(q.token IS NOT NULL)"+watchJoin+quietJoin+where+watchOnly+" GROUP BY a.title ORDER BY max(a.at) DESC,a.title", args...)
 	if err != nil {
 		return err
 	}
@@ -82,8 +82,9 @@ func countryCards(ctx context.Context, tx *sql.Tx, s *model.Summary, dataset, wh
 	var lookup appLookup
 	for rows.Next() {
 		var title, version, id string
+		var hidden bool
 		var n, hits, last int64
-		if err = rows.Scan(&title, &n, &hits, &last, &id, &version); err != nil {
+		if err = rows.Scan(&title, &n, &hits, &last, &id, &version, &hidden); err != nil {
 			return err
 		}
 		code := strings.TrimPrefix(title, "Country watch · ")
@@ -93,6 +94,11 @@ func countryCards(ctx context.Context, tx *sql.Tx, s *model.Summary, dataset, wh
 		s.Alerts = append(s.Alerts, model.Line{Label: title, Detail: fmt.Sprintf("%d matches · %d records · latest %s", hits, n, time.Unix(0, last).UTC().Format(time.RFC3339))})
 		s.AlertKeys = append(s.AlertKeys, "")
 		review := model.AlertReview{Country: code, ID: "country/" + code, Version: version, State: mode}
+		if hidden {
+			review.State = "hidden"
+		} else {
+			review.CanHide = mode == "open"
+		}
 		if len(s.Reviews) < 25 {
 			event := model.CountryEvent{Last: time.Unix(0, last).UTC().Format(time.RFC3339Nano)}
 			if tx.QueryRowContext(ctx, `SELECT a.src,a.dst,a.scope,d.peer,d.domain FROM signature a JOIN country_detail d ON d.dataset=a.dataset AND d.id=a.id WHERE a.dataset=? AND a.id=?`, dataset, id).Scan(&event.Src, &event.Dst, &event.Scope, &event.Peer, &event.Domain) == nil {
@@ -167,7 +173,7 @@ func (st *Store) CountryEvents(ctx context.Context, dataset, code, cursor string
 		where += " AND (a.at,a.id)<(?,?)"
 		args = append(args, ns, id)
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT a.id,a.at,coalesce(a.first_ns,a.at),a.scope,a.src,a.dst,a.transport,a.service_port,a.hits,coalesce(r.state,'open'),coalesce(d.peer,''),coalesce(d.domain,'')`+watchJoin+" LEFT JOIN country_detail d ON d.dataset=a.dataset AND d.id=a.id"+where+" ORDER BY a.at DESC,a.id DESC LIMIT 26", args...)
+	rows, err := tx.QueryContext(ctx, `SELECT a.id,a.at,coalesce(a.first_ns,a.at),a.scope,a.src,a.dst,a.transport,a.service_port,a.hits,`+alertState+`,coalesce(d.peer,''),coalesce(d.domain,'')`+watchJoin+quietJoin+" LEFT JOIN country_detail d ON d.dataset=a.dataset AND d.id=a.id"+where+" ORDER BY a.at DESC,a.id DESC LIMIT 26", args...)
 	if err != nil {
 		return p, err
 	}

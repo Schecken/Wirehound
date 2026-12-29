@@ -6,11 +6,6 @@ import sys
 import subprocess
 from playwright.sync_api import sync_playwright, expect
 
-def capture(panel, path, **kwargs):
-    panel.evaluate("""root=>{const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while(n=walk.nextNode())n.nodeValue=n.nodeValue.replaceAll('192.168.1.','192.0.2.').replaceAll('192.168.9.','198.51.100.');}""")
-    panel.screenshot(path=path,**kwargs)
-
-
 root = Path(__file__).resolve().parents[1]
 out = root / "docs" / "showcase"
 out.mkdir(exist_ok=True)
@@ -37,14 +32,14 @@ try:
             for label in ("Streaming", "Storage", "Browsing", "Meetings"):
                 expect(panel).to_contain_text(label)
             page.mouse.move(1, 1)
-            capture(panel,out / "flows.png", animations="disabled")
+            panel.screenshot(path=out / "flows.png", animations="disabled")
         else:
             expect(page.locator("#lan-hosts .lan-node").first).to_be_visible(timeout=25000)
             expect(page.locator(".traffic")).to_be_visible()
             page.wait_for_timeout(52000)  # Fill the one-minute chart with synthetic observations.
             page.evaluate("document.querySelector('#local').dataset.gateway='192.168.1.1'")
             page.locator("#pause-live").click()
-            capture(page.locator("#live-overview"),out / "overview.png", animations="disabled")
+            page.locator("#live-overview").screenshot(path=out / "overview.png", animations="disabled")
             for name,icon,slots in [("Studio","computer",[0,1,2]),("Media","tv",[3,4,5]),("Home lab","server",[6,7,8])]:
                 page.locator("#lan-group-add").click()
                 page.fill("#lan-group-name", name)
@@ -64,7 +59,7 @@ try:
                 expect(device).to_have_attribute("data-icon",icon)
             page.mouse.move(1, 1)
             page.locator("#lan-grid").evaluate("n=>n.scrollTop=0")
-            capture(page.locator("#local"),out / "wires.png", animations="disabled")
+            page.locator("#local").screenshot(path=out / "wires.png", animations="disabled")
         browser.close()
 finally:
     proc.send_signal(signal.SIGINT)

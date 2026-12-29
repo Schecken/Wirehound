@@ -8,7 +8,7 @@ import (
 	"wirehound/internal/model"
 )
 
-const inboxSchema = `
+const inboxSchema = quietSchema + `
 CREATE TABLE IF NOT EXISTS alert_review(
  dataset TEXT,id TEXT,at INTEGER,hits INTEGER,state TEXT,
  PRIMARY KEY(dataset,id),FOREIGN KEY(dataset,id) REFERENCES signature(dataset,id) ON DELETE CASCADE
@@ -21,6 +21,19 @@ END;`
 func (st *Store) ReviewAlert(ctx context.Context, dataset, id, state, version string) error {
 	if dataset == "" || id == "" || len(id) > 512 {
 		return errors.New("invalid alert")
+	}
+	if state == "hide" {
+		return st.hideRepeat(ctx, dataset, id, version)
+	}
+	if state == "restore" {
+		result, err := st.db.ExecContext(ctx, "DELETE FROM inbox_quiet WHERE owner=? AND token=?", dataset, id)
+		if err != nil {
+			return err
+		}
+		if n, _ := result.RowsAffected(); n != 1 {
+			return errors.New("unknown hidden alert")
+		}
+		return nil
 	}
 	if code, ok := strings.CutPrefix(id, "country/"); ok {
 		return st.reviewCountry(ctx, dataset, code, state, version)

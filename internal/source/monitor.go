@@ -37,6 +37,7 @@ type Inspector interface {
 	Stats() (int, int, int)
 }
 type Monitor struct {
+	CheckAdFields             func(string) bool
 	EVE                       *passive.EVE
 	Inspector                 Inspector
 	Directory                 passive.Directory
@@ -49,21 +50,22 @@ type Monitor struct {
 type directionKey struct {
 	src, dst                  netip.Addr
 	proto, sport, dport, vlan int
-	ports, tagged             bool
+	ports, tagged, stacked    bool
 }
 type window struct {
-	captured uint64
-	observer passive.Observer
-	nets     []netip.Prefix
-	labels   []passive.Labels
-	tracker  signature.Tracker
-	uploads  uploadWatch
-	alerts   []PacketAlert
-	flows    []model.Flow
-	index    map[directionKey]int
-	seq      uint64
-	epoch    string
-	stats    FeedStats
+	captured  uint64
+	observer  passive.Observer
+	nets      []netip.Prefix
+	labels    []passive.Labels
+	tracker   signature.Tracker
+	uploads   uploadWatch
+	wireguard wireGuardTracker
+	alerts    []PacketAlert
+	flows     []model.Flow
+	index     map[directionKey]int
+	seq       uint64
+	epoch     string
+	stats     FeedStats
 }
 
 // The FreeBSD amd64 default BPF header has a timeval followed by caplen,
@@ -109,9 +111,8 @@ func inspectLAN(b []byte, inspector Inspector, at time.Time, emit func(capture.F
 	return nil
 }
 
-func webMetadata(f capture.Frame, o *passive.Observer) bool {
-	b, ok := f.Transport()
-	if !ok || len(b) < 20 {
+func webMetadata(f capture.Frame, b []byte, o *passive.Observer) bool {
+	if len(b) < 20 {
 		return false
 	}
 	off := int(b[12]>>4) * 4
@@ -128,6 +129,69 @@ func webMetadata(f capture.Frame, o *passive.Observer) bool {
 	return (f.DstPort == 443 || f.DstPort == 8443) && o.PendingPrefix()
 }
 
+func genericWebService(service string) bool {
+	return service == "" || service == "HTTPS" || service == "HTTP" || service == "QUIC"
+}
+
+func frameDirection(f capture.Frame) directionKey {
+	return directionKey{f.Src, f.Dst, f.Protocol, f.SrcPort, f.DstPort, f.VLAN, f.HasPorts, f.Tagged, f.Stacked}
+}
+
+func (k directionKey) reverse() directionKey {
+	k.src, k.dst = k.dst, k.src
+	k.sport, k.dport = k.dport, k.sport
+	return k
+}
+
+// Both directions share a socket, but the byte counters are independent.
+// A busy reply direction may never be sampled again in this window. Mark
+// both counters immediately, leaving the raw labels for watch evaluation.
+func (w *window) checkNames(k directionKey, i int, label *passive.Labels, restart bool) {
+	old := w.labels[i]
+	// A retransmitted QUIC Initial can repeat a directly observed name.
+	// Only matching direct evidence on both sides can keep that counter.
+	reset := func(previous passive.Labels) bool {
+		return restart && !(k.proto == 17 && label.Domain != "" && label.Domain == previous.Domain &&
+			label.MAC != "" && label.MAC == previous.MAC && strings.Contains(label.Reason, " QUIC SNI") &&
+			strings.Contains(previous.Reason, " QUIC SNI"))
+	}
+	conflict := w.flows[i].Packets > 0 &&
+		(old.MAC != label.MAC || old.Domain != "" && (reset(old) || old.Domain != label.Domain))
+	// Propagate a change only to a direction that already held bytes at
+	// the change. A new reply counter can start under the latest direct
+	// host even when the older request counter spans multiple hosts.
+	if conflict || restart || old.Domain != label.Domain {
+		if j, ok := w.index[k.reverse()]; ok && j != i {
+			other := &w.labels[j]
+			conflict = conflict || other.Domain != "" &&
+				(reset(*other) || other.MAC != label.MAC || label.Domain != "" && other.Domain != label.Domain)
+			if conflict {
+				other.MixedHTTP, other.AdFields = true, 0
+			}
+		}
+	}
+	if old.MixedHTTP || conflict {
+		label.MixedHTTP, label.AdFields = true, 0
+	}
+}
+
+// A reply direction may have been sampled before a direct client name was
+// available. Require a single matching host on the reverse counter before
+// rechecking the observer. A later DNS answer alone cannot name earlier bytes.
+func (w *window) lateHost(k directionKey, prior passive.Labels) string {
+	if prior.Domain != "" || prior.MAC == "" || prior.MixedHTTP || !genericWebService(prior.Service) {
+		return ""
+	}
+	if j, ok := w.index[k.reverse()]; ok {
+		other := w.labels[j]
+		if other.MAC == prior.MAC && !other.MixedHTTP &&
+			(strings.Contains(other.Reason, " SNI") || strings.Contains(other.Reason, " HTTP Host")) {
+			return other.Domain
+		}
+	}
+	return ""
+}
+
 func (m Monitor) add(w *window, f capture.Frame, at time.Time) {
 	w.stats.Datagrams++
 	if f.Protocol == 17 && f.DstPort == resolver.Port {
@@ -141,7 +205,7 @@ func (m Monitor) add(w *window, f capture.Frame, at time.Time) {
 		w.stats.Rejected++
 		return
 	}
-	k := directionKey{f.Src, f.Dst, f.Protocol, f.SrcPort, f.DstPort, f.VLAN, f.HasPorts, f.Tagged}
+	k := frameDirection(f)
 	i, found := w.index[k]
 	if !found {
 		if len(w.flows) >= m.Limit {
@@ -170,27 +234,29 @@ func (m Monitor) add(w *window, f capture.Frame, at time.Time) {
 		w.labels = append(w.labels, passive.Labels{})
 	}
 	udpNames := f.Protocol == 17 && (f.SrcPort == 53 || f.DstPort == 53 || f.SrcPort == 68 || f.SrcPort == 5353)
-	// Recheck a busy unknown TCP flow periodically for late DNS hints.
 	// New protocol headers, handshakes and connection boundaries always
 	// get inspected. Accounting and signature inputs still see every frame.
 	packets := w.flows[i].Packets
-	webStart := f.Protocol == 6 && packets >= 6 && webMetadata(f, &w.observer)
-	tcpNames := f.Protocol == 6 && (f.SrcPort == 53 || f.DstPort == 53 || packets < 6 || webStart ||
-		w.observer.Directory != nil && w.labels[i].Service == "" && packets%128 == 0)
-	quicInitial := false
-	if f.Protocol == 17 && f.DstPort == 443 && len(f.Data) >= 1242 {
-		body, _ := f.Transport()
-		quicInitial = len(body) > 8 && body[8]&0xe0 == 0xc0
-	}
+	body, complete := f.Transport()
+	webStart := f.Protocol == 6 && packets >= 6 && webMetadata(f, body, &w.observer)
+	tcpNames := f.Protocol == 6 && (f.SrcPort == 53 || f.DstPort == 53 || packets < 6 || webStart)
+	wasWireGuard := w.labels[i].WireGuardRole != ""
 	previous := w.labels[i].Service
 	previousDPI := previous != "" && strings.Contains(w.labels[i].Reason, " nDPI")
-	boundary := false
-	if f.Protocol == 6 {
-		if b, ok := f.Transport(); ok && len(b) > 13 {
-			boundary = b[13]&7 != 0
-		}
+	connection := body
+	if !complete && (f.Protocol == 6 || f.Protocol == 17 && (f.SrcPort == 443 || f.DstPort == 443)) {
+		connection = f.ClippedHeader()
 	}
-	if !found || udpNames || tcpNames || quicInitial || boundary {
+	quicInitial := f.Protocol == 17 && f.DstPort == 443 && f.Original >= 1242 &&
+		len(connection) > 8 && passive.QUICInitial(connection[8:])
+	boundary := f.Protocol == 6 && len(connection) > 13 && connection[13]&7 != 0
+	quicReply := f.Protocol == 17 && f.SrcPort == 443 && len(connection) > 13 && passive.QUICInitial(connection[8:])
+	inspect := !found || udpNames || tcpNames || quicInitial || quicReply || boundary
+	late := ""
+	if !inspect && packets%128 == 0 && (f.Protocol == 6 || f.Protocol == 17 && f.SrcPort == 443) {
+		late = w.lateHost(k, w.labels[i])
+	}
+	if inspect || late != "" {
 		client, peer := f.Src, f.Dst
 		down := false
 		local := func(ip netip.Addr) bool {
@@ -206,17 +272,47 @@ func (m Monitor) add(w *window, f capture.Frame, at time.Time) {
 			down = true
 		}
 		var label passive.Labels
-		if local(client) || f.Src.IsUnspecified() && f.SrcPort == 68 {
-			body, _ := f.Transport()
-			label = w.observer.Observe(f.Data, body, client, peer, down, f.VLAN, f.Protocol, f.SrcPort, f.DstPort, at)
+		if !f.Stacked && (local(client) || f.Src.IsUnspecified() && f.SrcPort == 68) {
+			vlan := f.VLAN
+			if f.Tagged && vlan == 0 {
+				vlan = 4096 // Distinguish a priority tag from the untagged passive cache.
+			}
+			if complete {
+				label = w.observer.Observe(f.Data, body, client, peer, down, vlan, f.Protocol, f.SrcPort, f.DstPort, at)
+			} else {
+				label = w.observer.ObserveHeader(f.Data, connection, client, peer, down, vlan, f.Protocol, f.SrcPort, f.DstPort, at)
+			}
+			// Keep one counter and the original watch label per direction.
+			// Never spend another queue slot or assign an ambiguous window
+			// to the last host. A later ACK cannot undo the ambiguity.
+			old := w.labels[i]
+			if late != "" && (label.Domain != late || label.MAC != old.MAC ||
+				!strings.Contains(label.Reason, " SNI") && !strings.Contains(label.Reason, " HTTP Host")) {
+				label = old
+			}
+			if f.Protocol == 6 || f.Protocol == 17 && (f.SrcPort == 443 || f.DstPort == 443) {
+				newTCP := f.Protocol == 6 && len(connection) >= 20 && connection[13]&0x12 == 2
+				w.checkNames(k, i, &label, !down && (newTCP || quicInitial))
+			}
+			if !label.MixedHTTP && m.CheckAdFields != nil && !down && f.Protocol == 6 && strings.Contains(label.Reason, "HTTP Host") &&
+				!local(peer) && m.CheckAdFields(label.Domain) {
+				// Scope evidence to this direction, device and request host.
+				// A later ACK can refresh the label but cannot create fields.
+				if old.Domain == label.Domain && old.MAC == label.MAC && len(connection) >= 20 && connection[13]&6 == 0 {
+					label.AdFields = old.AdFields
+				}
+				if complete && f.Original > 0 && len(f.Data) >= f.Original {
+					label.AdFields |= passive.AdRequestFields(body, label.Domain)
+				}
+			}
 		}
 		w.labels[i] = label
 	}
 	// A specific application name already outranks nDPI. Still pass
 	// TCP boundaries so the classifier can invalidate a reused tuple.
 	service := w.labels[i].Service
-	generic := service == "" || service == "HTTPS" || service == "HTTP" || service == "QUIC"
-	if (packets < 6 || webStart || quicInitial) && generic || boundary {
+	generic := genericWebService(service)
+	if !f.Stacked && ((packets < 6 || webStart || quicInitial) && generic || boundary) {
 		if c, ok := w.observer.Directory.(interface {
 			Classify(capture.Frame, time.Time) string
 		}); ok {
@@ -228,9 +324,12 @@ func (m Monitor) add(w *window, f capture.Frame, at time.Time) {
 				}
 			}
 		}
-	} else if found && generic && previousDPI {
+	} else if found && generic && previousDPI && !strings.Contains(w.labels[i].Reason, " nDPI") {
 		w.labels[i].Service = previous
 		w.labels[i].Reason += " nDPI"
+	}
+	if f.Protocol == 17 && f.HasPorts {
+		w.wireguard.observe(w, f, i, at, wasWireGuard)
 	}
 	if f.Protocol == 6 && f.DstPort == 22 && f.HasPorts && w.uploads.observe(f, at, w.nets) && len(w.alerts) < 128 {
 		w.alerts = append(w.alerts, PacketAlert{Hit: signature.Hit{SID: 9900022, Rev: 1, Priority: 2, Message: "Large public TCP/22 upload · possible SSH · ≥50 MB in 60 s across destinations"}, ID: "packet/upload/" + w.epoch + "/" + strconv.Itoa(w.stats.Datagrams), At: at, Flow: i})

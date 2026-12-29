@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Wirehound directional flow v1",
+  "type": "object",
+  "properties": {
+    "dataset_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "source_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "epoch": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "observation_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "scope_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "generation": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "start": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "event_time": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "received_time": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "src": {
+      "type": "string",
+      "anyOf": [
+        {
+          "format": "ipv4"
+        },
+        {
+          "format": "ipv6"
+        }
+      ]
+    },
+    "dst": {
+      "type": "string",
+      "anyOf": [
+        {
+          "format": "ipv4"
+        },
+        {
+          "format": "ipv6"
+        }
+      ]
+    },
+    "bytes": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,19})$"
+    },
+    "packets": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,19})$"
+    },
+    "version": {
+      "const": 1
+    },
+    "kind": {
+      "const": "flow"
+    },
+    "protocol": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255
+    },
+    "counter_kind": {
+      "enum": [
+        "delta",
+        "cumulative",
+        "provisional"
+      ]
+    },
+    "basis": {
+      "enum": [
+        "ip",
+        "link",
+        "unknown"
+      ]
+    },
+    "zero_origin": {
+      "type": "boolean"
+    },
+    "final": {
+      "type": "boolean"
+    },
+    "sampled": {
+      "type": "boolean"
+    },
+    "src_port": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535
+    },
+    "dst_port": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535
+    },
+    "interface": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "vlan": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4094
+    }
+  },
+  "required": [
+    "dataset_id",
+    "source_id",
+    "epoch",
+    "observation_id",
+    "scope_id",
+    "generation",
+    "start",
+    "event_time",
+    "received_time",
+    "src",
+    "dst",
+    "bytes",
+    "packets",
+    "version",
+    "kind",
+    "protocol",
+    "counter_kind",
+    "basis",
+    "zero_origin",
+    "final",
+    "sampled"
+  ],
+  "additionalProperties": false,
+  "description": "event_time is interval end. generation is stable per directed flow. zero_origin marks a cumulative series observed from its beginning. Validate uint64 and timestamp ordering in the consumer."
+}

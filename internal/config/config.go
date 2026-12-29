@@ -22,7 +22,10 @@ import (
 
 type Config struct {
 	Profile string `toml:"profile"`
-	Server  struct {
+	Storage struct {
+		RequireEncryption bool `toml:"require_encryption"`
+	} `toml:"storage"`
+	Server struct {
 		Listen  string `toml:"listen"`
 		Refresh int    `toml:"refresh_seconds"`
 	} `toml:"server"`
@@ -48,7 +51,10 @@ type Config struct {
 	} `toml:"delivery"`
 }
 
-type Options struct{ Profile, File, Listen, DataDir string }
+type Options struct {
+	Profile, File, Listen, DataDir string
+	RequireEncryptedStorage        bool
+}
 type Plugin struct {
 	ID, Name, Version, Description, State string
 	Installed, Enabled, Local             bool
@@ -171,6 +177,10 @@ func Load(o Options) (s Settings, err error) {
 		s.Server.Listen = o.Listen
 		s.Origins["server.listen"] = "CLI"
 	}
+	if o.RequireEncryptedStorage {
+		s.Storage.RequireEncryption = true
+		s.Origins["storage.require_encryption"] = "CLI"
+	}
 	s.DataDir = o.DataDir
 	s.Origins["data_dir"] = "CLI"
 	if s.DataDir == "" {
@@ -188,7 +198,7 @@ func Load(o Options) (s Settings, err error) {
 	if err != nil {
 		return s, err
 	}
-	return s, CheckDir(s.DataDir)
+	return s, s.CheckStorage(s.DataDir)
 }
 
 func (s Settings) validate() error {

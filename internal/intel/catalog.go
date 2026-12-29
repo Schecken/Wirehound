@@ -278,7 +278,8 @@ func (c *Catalog) Enrich(l *passive.Labels, peer netip.Addr, title string) {
 		if d, ok := s.Devices[l.MAC]; ok {
 			l.Name = d.Name
 			l.Category = d.Category
-			l.Reason = "configured device"
+			// A device label does not replace evidence about its peer.
+			l.Reason = strings.TrimSpace(l.Reason + " configured device")
 		}
 		if strings.Contains("048c", l.MAC[1:2]) {
 			l.Vendor = s.Vendors[l.MAC[:8]]

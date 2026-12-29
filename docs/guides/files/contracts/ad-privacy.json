@@ -1,0 +1,12 @@
+{
+  "Rules": [
+    {"ID":"ads-unity-isx","Kind":"tracker","Value":"o.isx.unity3d.com","Revision":1,"Severity":2,"Enabled":true,"WindowMinutes":60},
+    {"ID":"ads-unity-ads","Kind":"tracker","Value":"o-sdk.ads.unity3d.com","Revision":1,"Severity":2,"Enabled":true,"WindowMinutes":60},
+    {"ID":"ads-applovin","Kind":"tracker","Value":"ms.applovin.com","Revision":1,"Severity":2,"Enabled":true,"WindowMinutes":60},
+    {"ID":"ads-chartboost","Kind":"tracker","Value":"monetization-sdk.chartboost.com","Revision":1,"Severity":2,"Enabled":true,"WindowMinutes":60},
+    {"ID":"ads-adjust","Kind":"tracker","Value":"view.adjust.com","Revision":1,"Severity":2,"Enabled":true,"WindowMinutes":60},
+    {"ID":"ads-appsflyer","Kind":"tracker","Value":"impression.appsflyer.com","Revision":1,"Severity":2,"Enabled":true,"WindowMinutes":60},
+    {"ID":"ads-google-ads","Kind":"tracker","Value":"googleads.g.doubleclick.net","Revision":1,"Severity":2,"Enabled":true,"WindowMinutes":60},
+    {"ID":"ads-google-publisher","Kind":"tracker","Value":"pubads.g.doubleclick.net","Revision":1,"Severity":2,"Enabled":true,"WindowMinutes":60}
+  ]
+}

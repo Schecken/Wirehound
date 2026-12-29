@@ -53,9 +53,13 @@ local function valid_hook(s)
     return a=="10" or a=="192" and b=="168" or a=="172" and tonumber(b)>=16 and tonumber(b)<=31
 end
 
+local function valid_volume(v)
+    return type(v)=="string" and #v<=64 and (v:match("^[%w_%-]+$") or v:match("^luks:[%w_%-]+$"))
+end
+
 function M.options(a)
     if a and a.save then
-        if type(a.volume)~="string" or #a.volume>64 or a.volume:find("[^%w_%-]") or not valid_hook(a.hook) then return {error="invalid"} end
+        if (a.volume~="" and not valid_volume(a.volume)) or not valid_hook(a.hook) then return {error="invalid"} end
         return run("options "..(a.volume=="" and "@ram" or a.volume).." "..(a.hook=="" and "@off" or a.hook))
     end
     local p=io.popen("/usr/libexec/wirehound-volume @list; echo .; uci -q get wirehound.main.volume || echo; uci -q get wirehound.main.webhook || echo","r")
@@ -63,7 +67,7 @@ function M.options(a)
     local drives={}
     for line in p:lines() do
         if line=="." then break end
-        if #drives<16 and line:match("^[%w_%-]+$") then table.insert(drives,line) end
+        if #drives<16 and valid_volume(line) then table.insert(drives,line) end
     end
     local volume=p:read("*l") or ""
     local hook=p:read("*l") or ""

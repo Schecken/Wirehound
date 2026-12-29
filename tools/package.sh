@@ -18,7 +18,8 @@ for target in linux-amd64 linux-arm64 freebsd-amd64 darwin-arm64; do
     GOOS=${target%-*} GOARCH=${target#*-} go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$root/wirehound" ./cmd/wirehound
     cp THIRD_PARTY_NOTICES.txt "$root/"
     sed "1s/^# Wirehound .*/# Wirehound $version/" docs/quickstart.md > "$root/quickstart.md"
-    mkdir -p "$root/contracts" "$root/profiles"
+    mkdir -p "$root/contracts" "$root/profiles" "$root/showcase/guide"
+    cp docs/showcase/guide/first-run.png "$root/showcase/guide/"
     cp contracts/passive-example.yaml contracts/application-test.rules contracts/directory-example.json contracts/packet-test.rules contracts/flow.ndjson contracts/eve.ndjson contracts/evidence.ndjson contracts/policy.json contracts/privacy.json "$root/contracts/"
     cp profiles/*.toml "$root/profiles/"
     chmod 755 "$root/wirehound"

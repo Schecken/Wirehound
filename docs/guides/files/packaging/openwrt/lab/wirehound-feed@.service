@@ -1,0 +1,28 @@
+[Unit]
+Description=Wirehound private package feed for isolated VM %i
+Requires=wirehound-lab.service
+PartOf=wirehound-lab.service
+After=wirehound-lab.service
+Before=pve-guests.service
+RequiresMountsFor=/srv/wirehound-lab
+
+[Service]
+NetworkNamespacePath=/run/netns/wh%i1
+WorkingDirectory=/srv/wirehound-lab/%i
+ExecStart=/usr/bin/busybox httpd -f -c /dev/null -p 198.51.100.2:8181 -h .
+Restart=on-failure
+RestartSec=5
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+InaccessiblePaths=/var/lib/vz/whlab
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET
+MemoryMax=48M
+TasksMax=16
+
+[Install]
+WantedBy=multi-user.target

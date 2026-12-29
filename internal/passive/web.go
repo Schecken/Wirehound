@@ -135,6 +135,20 @@ type webEntry struct {
 	http bool
 }
 
+// AdRequestFields only accepts an HTTP request carrying its own matching Host.
+// A name remembered for the socket is not enough. Do not follow fragments,
+// decode TLS, or retain the request, target, header or field values.
+func AdRequestFields(tcp []byte, host string) AdFields {
+	if len(tcp) < 20 || tcp[13]&6 != 0 || host == "" {
+		return 0
+	}
+	off := int(tcp[12]>>4) * 4
+	if off < 20 || off >= len(tcp) || len(tcp)-off > 4096 {
+		return 0
+	}
+	return visibleAdFields(tcp[off:], host)
+}
+
 func (o *Observer) web(l *Labels, k key, down bool, src, dst int, b []byte, t time.Time, apps *Applications) {
 	if down {
 		src, dst = dst, src
@@ -143,6 +157,10 @@ func (o *Observer) web(l *Labels, k key, down bool, src, dst int, b []byte, t ti
 		return
 	}
 	id := webKey{k, src, dst}
+	// Check order before a delayed request or SYN can replace newer state.
+	if o.connections[id].until.Sub(t) > 15*time.Minute || o.offers[id].until.Sub(t) > 10*time.Minute {
+		return
+	}
 	if !down && len(b) >= 20 {
 		if b[13]&2 != 0 {
 			delete(o.connections, id)

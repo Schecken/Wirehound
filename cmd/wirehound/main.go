@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -72,7 +73,19 @@ func run(ctx context.Context, args []string) error {
 	flags.StringVar(&o.Profile, "profile", "", "lite, medium or heavy")
 	flags.StringVar(&o.File, "config", "", "TOML overrides")
 	flags.StringVar(&o.Listen, "listen", "", "loopback IP:port")
+	flags.BoolVar(&o.RequireEncryptedStorage, "require-encrypted-storage", false, "require unlocked LUKS or GELI for history and backups (Linux lab: 6% more time with AES acceleration, 29% without)")
 	flags.StringVar(&o.DataDir, "data-dir", "", "dedicated storage directory")
+	var gzipDatabaseBytes int64
+	if cmd == "restore" {
+		flags.Func("gzip-database-bytes", "read wirehound.db.gz and require this exact uncompressed byte count", func(value string) error {
+			n, err := strconv.ParseInt(value, 10, 64)
+			if err != nil || n <= 0 || strconv.FormatInt(n, 10) != value || gzipDatabaseBytes != 0 {
+				return errors.New("provide one positive decimal byte count")
+			}
+			gzipDatabaseBytes = n
+			return nil
+		})
+	}
 	role := flags.String("role", "admin", "local session role: view, inspect, export or admin")
 	allowExport := flags.Bool("allow-ring-export", false, "permit authenticated exports of selected recording frames")
 	var dataset string
@@ -246,6 +259,9 @@ func run(ctx context.Context, args []string) error {
 		return recording(ctx, cmd, s, flags, *item, *interval, *files)
 	}
 	if cmd == "restore" {
+		if gzipDatabaseBytes > 0 {
+			return store.RestoreGzip(ctx, flags.Arg(0), s, gzipDatabaseBytes)
+		}
 		return store.Restore(ctx, flags.Arg(0), s)
 	}
 	var rules policy.Config
@@ -263,6 +279,10 @@ func run(ctx context.Context, args []string) error {
 	if cmd == "monitor" {
 		s.GuestPrefix = guest
 		s.MonitorInterface = *iface
+	}
+	// Store.Open takes its own settings copy and restores the daily book.
+	// The dashboard and the collector must agree on the dataset from startup.
+	if cmd == "monitor" || cmd == "receive" {
 		s.ReceiverDataset = dataset
 	}
 	s.EVEPort, s.EVEScope = *evePort, *scope
@@ -282,6 +302,7 @@ func run(ctx context.Context, args []string) error {
 			return errors.Join(err, st.Close())
 		}
 		m := source.Monitor{GuestPrefix: guest, Directory: s.Directory, Rules: s.PacketRules, Reader: reader, Dataset: dataset, Interface: *iface, Scope: *scope, Limit: min(8192, s.Limits.Records, s.Limits.MiB*512)}
+		m.CheckAdFields = st.CheckAdFields
 		if *evePath != "" {
 			info, e := os.Lstat(*evePath)
 			if e != nil || !info.Mode().IsRegular() {
@@ -335,7 +356,6 @@ func run(ctx context.Context, args []string) error {
 		return receive(ctx, s, m, "", nets, st, rules, false)
 	}
 	if cmd == "receive" {
-		s.ReceiverDataset = dataset
 		if *send && st.DeliveryReady() != nil {
 			return errors.Join(store.ErrPaused, st.Close())
 		}

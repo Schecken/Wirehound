@@ -28,6 +28,7 @@ type Store struct {
 	repairBefore  time.Time // owned by the history worker
 	watch         addressWatch
 	history       inspectorCache
+	incidents     incidentCache
 	roster        roster
 	db            *sql.DB
 	reader        *sql.DB
@@ -40,13 +41,13 @@ type Store struct {
 
 func Open(ctx context.Context, s config.Settings) (*Store, error) {
 	dir := s.DataDir
-	if err := config.CheckDir(dir); err != nil {
+	if err := s.CheckStorage(dir); err != nil {
 		return nil, err
 	}
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	if err := config.CheckDir(dir); err != nil {
+	if err := s.CheckStorage(dir); err != nil {
 		return nil, err
 	}
 	for _, file := range []string{"wirehound.lock", "wirehound.db", "wirehound.db-shm", "wirehound.db-wal", "wirehound.db-journal"} {

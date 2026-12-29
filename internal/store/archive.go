@@ -157,6 +157,11 @@ func (st *Store) Archive(days int, date string) (model.ArchiveInfo, error) {
 		a.warning = ""
 	}
 	out.Days = n
+	if free, err := config.FreeBytes(st.dir); err == nil && free >= 0 {
+		out.FreeBytes = &free
+	}
+	out.ReserveBytes = st.budget + (512 << 20) + int64(max(0, n-len(out.Dates)))*(archiveDayBytes+4096)
+	out.Backups = backupInventory("/var/run/wirehound-upgrade", 0)
 	out.Warning = a.warning
 	if date != "" {
 		if !slices.Contains(out.Dates, date) {
@@ -169,6 +174,17 @@ func (st *Store) Archive(days int, date string) (model.ArchiveInfo, error) {
 		var day model.DailyArchive
 		if json.Unmarshal(raw, &day) != nil || day.Date != date {
 			return out, errors.New("invalid archive")
+		}
+		stamp, err := time.Parse(time.DateOnly, date)
+		if err != nil || !validSavedPrivacy(day.Privacy, stamp.Unix()) {
+			day.Privacy = nil
+		}
+		for i := range day.Privacy {
+			day.Privacy[i].Key = ""
+		}
+		if err != nil || !validWatches(day.Watches, stamp.Unix()) {
+			day.Watches = nil
+			day.WatchLimited = true
 		}
 		out.Day = &day
 	}
@@ -245,7 +261,7 @@ func (st *Store) archiveTick(ctx context.Context, now time.Time) {
 		if report.Minutes == 0 {
 			continue
 		}
-		raw, e := json.Marshal(report)
+		raw, e := encodeReport(report)
 		if e != nil || archiveWrite(filepath.Join(st.archiveDir(), date), raw) != nil {
 			a.warning = "Could not save daily report"
 			return
@@ -357,5 +373,7 @@ func (st *Store) dailyReport(ctx context.Context, start time.Time) (model.DailyA
 			out.Rankings = append(out.Rankings, b.rows(name))
 		}
 	}
+	out.Privacy = st.archivePrivacy(ctx, start.Unix())
+	out.Watches, out.WatchLimited = st.savedWatches(ctx, start)
 	return out, nil
 }

@@ -195,17 +195,19 @@ func (st *Store) foldNext(ctx context.Context, id string, now time.Time, p *tier
 // A single history worker performs bounded retries. Concurrent interactive
 // scans already share one cursor per query and take priority over this work.
 func (st *Store) HistoryWorker(ctx context.Context, id string) {
-	if st.settings.MonitorInterface != "" {
-		protocolCtx, stop := context.WithCancel(ctx)
-		done := make(chan struct{})
-		go func() { defer close(done); st.protocolWorker(protocolCtx, id) }()
-		defer func() { stop(); <-done }()
-		if !st.detailEnabled() {
-			<-ctx.Done()
-			return
+	if st.settings.MonitorInterface == "" {
+		// A NetFlow receiver only needs the daily checkpoint timer.
+		if id != "" && id == st.settings.ReceiverDataset {
+			st.protocolWorker(ctx, id)
 		}
+		return
 	}
+	protocolCtx, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); st.protocolWorker(protocolCtx, id) }()
+	defer func() { stop(); <-done }()
 	if !st.detailEnabled() {
+		<-ctx.Done()
 		return
 	}
 	worker, cancel := context.WithCancel(ctx)

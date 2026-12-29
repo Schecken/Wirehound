@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import subprocess
 from playwright.sync_api import expect, sync_playwright
+from settings_nav import close_settings, settings_panel
 
 root = Path(__file__).resolve().parents[1]
 binary = os.getenv('WIREHOUND_DEMO', root / 'bin/signaturedemo')
@@ -150,26 +151,28 @@ try:
                 expect(page.locator('#trace-status')).not_to_contain_text('Reading')
                 pairs = page.locator('#transfers .row a').all_text_contents()
                 assert pairs and all(pair.startswith('192.168.9.21') == (network=='guest') for pair in pairs)
-            page.locator('.main-nav a[href="#settings"]').click()
-            expect(page.locator('#preferences #widgets')).to_be_visible()
+            settings_panel(page, "general", "#preferences #widgets")
             expect(page.locator('#freshness')).not_to_contain_text('Investigate')
+            settings_panel(page, "storage", "#daily-plan")
             form=page.locator('#daily-plan')
-            expect(form.locator('button:not([type])')).to_be_enabled()
+            save=form.locator('button[type=submit],button:not([type])')
+            expect(save).to_be_enabled()
             form.locator('[name=enabled]').check()
             form.locator('[name=days]').fill('90')
             with page.expect_response(lambda r:r.request.method=='POST' and '/archive' in r.url) as result:
-                form.locator('button:not([type])').click()
+                save.click()
             assert result.value.ok
             expect(form.locator('output')).to_contain_text('reports saved')
             form.locator('[data-browse]').click()
             expect(page.locator('#daily-report')).to_contain_text('Waiting for a completed day')
             page.get_by_role('button',name='Close reports').click()
+            close_settings(page)
             row=dict(Name='08:00',Total='1536',Upload='512',Download='1024')
             day=dict(Minutes=1,Total=row,Hours=[row],Rankings=[dict(Title='Devices',Rows=[dict(row,Name='Studio')])])
             page.route('**/api/v1/archive',lambda route:route.fulfill(json=dict(Dates=['2026-01-01'],Day=day)))
             page.locator('.main-nav a[href="#analytics"]').click()
             expect(page.locator('#usage-rankings [data-browse]')).to_have_count(0)
-            page.locator('.main-nav a[href="#settings"]').click()
+            settings_panel(page, "storage", "#daily-plan")
             form.locator('[data-browse]').click()
             expect(page.locator('#daily-report')).to_contain_text('Studio')
             page.locator('.daily-bars button').click()

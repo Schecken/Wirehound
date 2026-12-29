@@ -12,4 +12,7 @@ if [ "${WIREHOUND_LAN_MODE:-}" = password ]; then
 fi
 WIREHOUND_WEBHOOK=$(uci -q get wirehound.main.webhook || :)
 export WIREHOUND_WEBHOOK
+# Some vendor kernels advertise Multipath TCP but never complete the
+# handshake. Use ordinary TCP for Wirehound only, including its LAN listener.
+export GODEBUG="${GODEBUG:+$GODEBUG,}multipathtcp=0"
 exec /usr/bin/wirehound "$@" >"$run/access"

@@ -1,6 +1,7 @@
 package evidence
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"net/netip"
@@ -84,14 +85,17 @@ type Alert struct {
 func ParseAlert(raw []byte) (Alert, time.Time, error) {
 	var a Alert
 	// Accept raw EVE JSON or a single syslog prefix before the JSON object.
-	if i := strings.IndexByte(string(raw), '{'); i >= 0 && i <= 512 {
+	if i := bytes.IndexByte(raw, '{'); i >= 0 && i <= 512 {
 		raw = raw[i:]
 	}
 	err := json.Unmarshal(raw, &a)
-	t, e := time.Parse(time.RFC3339Nano, a.Timestamp)
-	if e != nil {
-		t, e = time.Parse("2006-01-02T15:04:05.999999999-0700", a.Timestamp)
+	// Suricata writes compact offsets (+0000). Avoid creating a failed
+	// RFC3339 parse and its error for every alert on the live pipe.
+	layout := time.RFC3339Nano
+	if i := len(a.Timestamp) - 5; i >= 0 && (a.Timestamp[i] == '+' || a.Timestamp[i] == '-') {
+		layout = "2006-01-02T15:04:05.999999999-0700"
 	}
+	t, e := time.Parse(layout, a.Timestamp)
 	src, x := netip.ParseAddr(a.Src)
 	dst, y := netip.ParseAddr(a.Dst)
 	if err != nil || e != nil || x != nil || y != nil || a.Kind != "alert" || len(a.Protocol) > 32 || a.Alert.ID <= 0 || len(a.Alert.Signature) == 0 || len(a.Alert.Signature) > 1024 || len(a.Alert.Action)+len(a.Verdict.Action) > 128 || !time.Unix(0, t.UnixNano()).Equal(t) {

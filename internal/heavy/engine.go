@@ -256,27 +256,34 @@ func (e *Engine) write(w *worker, in io.WriteCloser) {
 	// Combine queued frames into one pipe write. Never wait for the
 	// next packet on a quiet LAN, and never retain a slice after recycling.
 	buf := make([]byte, 0, 32<<10)
-	for first := range w.queue {
-		count := 1
-		buf = append(buf[:0], first...)
-		clear(first)
-		w.free <- first[:0]
-		for len(w.queue) > 0 && cap(buf)-len(buf) >= Snap+16 {
-			b := <-w.queue
-			buf = append(buf, b...)
-			clear(b)
-			w.free <- b[:0]
+	var count uint64
+	failed := false
+	flush := func() {
+		if n, err := in.Write(buf); err != nil || n != len(buf) {
+			// The child cannot resume in the middle of a PCAP record.
+			e.skipped.Add(count)
+			w.cmd.Process.Kill()
+			failed = true
+		}
+		buf = buf[:0]
+		count = 0
+	}
+	for frame := range w.queue {
+		// Pack by actual record size. Reserving Snap for the next record
+		// left half the pipe buffer unused during small-packet bursts.
+		if len(frame) > cap(buf)-len(buf) {
+			flush()
+		}
+		if failed {
+			e.skipped.Add(1)
+		} else {
+			buf = append(buf, frame...)
 			count++
 		}
-		if _, err := in.Write(buf); err != nil {
-			e.skipped.Add(uint64(count))
-			w.cmd.Process.Kill()
-			for b := range w.queue {
-				clear(b)
-				w.free <- b[:0]
-				e.skipped.Add(1)
-			}
-			break
+		clear(frame)
+		w.free <- frame[:0]
+		if count != 0 && len(w.queue) == 0 {
+			flush()
 		}
 	}
 	clear(buf[:cap(buf)])

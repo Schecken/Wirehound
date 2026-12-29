@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy in Wirehound · Wirehound</title><link rel="stylesheet" href="guide.css">
+<header><a href="../index.html"><img src="hound.svg" alt="" width="35"> Wirehound</a>
+<a href="index.html">Guides</a><a href="../index.html#start">Get started</a></header>
+<main><nav><a href="index.html">← All guides</a><div class="toc"><a href="#what-can-wirehound-see">What can Wirehound see?</a><a href="#investigate-a-privacy-concern">Investigate a privacy concern</a><a href="#who-can-see-the-history">Who can see the history?</a><a href="#how-long-does-history-stay">How long does history stay?</a><a href="#when-can-information-leave-the-monitor">When can information leave the monitor?</a></div><details><summary>On this page</summary><a href="#what-can-wirehound-see">What can Wirehound see?</a><a href="#investigate-a-privacy-concern">Investigate a privacy concern</a><a href="#who-can-see-the-history">Who can see the history?</a><a href="#how-long-does-history-stay">How long does history stay?</a><a href="#when-can-information-leave-the-monitor">When can information leave the monitor?</a></details></nav><article><h1 id="privacy-in-wirehound">Privacy in Wirehound</h1>
+<p>Wirehound processes traffic and stores history on your hardware. The dashboard and reports work offline. No cloud account is required. Wirehound sends no usage reports to its developers.</p>
+<p><strong>For a private setup</strong>, use <a href="quickstart.html#optional-dashboard-password">HTTPS with a password</a>, choose <a href="11-operator.html#optional-encrypted-storage">encrypted storage</a> before collecting history, and leave external integrations off.</p>
+<h2 id="what-can-wirehound-see">What can Wirehound see?</h2>
+<p>Devices appear as they exchange traffic past the monitor. No scan or device app is needed. Quiet devices and traffic that bypasses the monitor can be missing.</p>
+<ul>
+<li><strong>Connections</strong> show addresses, ports, times, and bytes sent and received. Visible hostnames and recent DNS queries can help identify services.</li>
+<li><strong><a href="ad-privacy.html#what-does-a-probable-provider-mean">Probable providers</a></strong> estimate where some unnamed traffic went. Several services can share a server.</li>
+<li><strong>Encrypted traffic</strong> stays encrypted. A VPN can reveal its endpoint, timing, and volume. Forwarded traffic may appear under the gateway’s address without identifying the client.</li>
+</ul>
+<h2 id="investigate-a-privacy-concern">Investigate a privacy concern</h2>
+<p>Open <strong>Daily report → Privacy</strong>, select a device, and expand a <strong>Privacy incidents</strong> card. Check who used the address at the time, then review the hosts and bytes sent.</p>
+<p><a href="files/docs/showcase/guide/incidents.png" title="Open full-size screenshot"><img alt="Privacy incidents for the selected day with 20 ID5 hosts in one card" loading="lazy" src="files/docs/showcase/guide/incidents.png"/></a></p>
+<p><em>One card can cover many hosts. A shared address makes attribution uncertain.</em></p>
+<p>If your TV contacts an ad service, review personalised advertising on the TV and in the streaming app. Change one setting and repeat the activity. A connection alone cannot confirm that an ad played or an identifier was shared.</p>
+<p>On a supported direct monitor, a signed-in administrator can enable <strong>Settings → Privacy &amp; ads → Check readable ad requests</strong>. This saves <a href="ad-privacy.html#optional-checks-on-a-direct-monitor">recognised field types</a> and discards their values. Disabling it stops new checks. Earlier results expire normally.</p>
+<p><a href="files/docs/showcase/guide/field-check.png" title="Open full-size screenshot"><img alt="Check readable ad requests switched off" loading="lazy" src="files/docs/showcase/guide/field-check.png"/></a></p>
+<p><em>Field checks are off by default.</em></p>
+<h2 id="who-can-see-the-history">Who can see the history?</h2>
+<p>Dashboard users can see device activity and destinations. Shared LAN access may also allow settings changes. HTTP exposes dashboard data in plain text. Limit access to trusted users.</p>
+<p><strong>Packet recording is separate and off by default.</strong> Recordings can include messages or identifiers. Protect them, screenshots, and exports as carefully as the database.</p>
+<h2 id="how-long-does-history-stay">How long does history stay?</h2>
+<p><a href="dashboard.html#compare-profiles">Retention</a> depends on the profile, available space, and traffic volume. RAM-only history disappears on reboot. Backups and exports can outlast dashboard records.</p>
+<p><strong>Encryption at rest is optional and off by default.</strong> On supported systems, Wirehound can require an encrypted volume for its database and backups. The operating system manages the key. Changing locations leaves old files in place. <a href="11-operator.html#enable-and-verify">Restore earlier history to encrypted storage</a> and verify it before retiring any original. Protect exports separately.</p>
+<h2 id="when-can-information-leave-the-monitor">When can information leave the monitor?</h2>
+<ul>
+<li><strong>Updates</strong> reveal your public IP and requested file to the publisher. Offline imports are available. <strong>Check V2Fly</strong> requests suggestions from GitHub with permission.</li>
+<li><strong>Name lookups</strong> can send an address to a DNS resolver that may forward the query.</li>
+<li><strong>Alert delivery</strong> shares configured details with the destination and anyone who can read it.</li>
+<li><strong>Remote viewing and exports</strong> send data to another browser or create another copy.</li>
+</ul>
+<p><a href="dashboard.html">Dashboard guide</a> · <a href="ad-privacy.html">Advertising and tracking evidence</a> · <a href="daily-report.html">Daily reports</a></p><footer><a href="index.html">All guides</a><a href="#">Back to top ↑</a></footer></article></main></html>

@@ -1,6 +1,14 @@
 # Release notes
 
-## Unreleased
+## 1.1.0
+
+- Wirehound is now MIT licensed. Optional engines retain their original terms.
+- Install [signed nDPI and Suricata plugins](docs/optional-engines.md) separately or choose them during fresh ARM64 router setup.
+- Check memory before installation and reject altered or unsigned engine uploads.
+- Update OPNsense to revision 19, GL.iNet to 9, and OpenWrt to 15. The embedded application still reports 1.0.0.
+
+## 1.0.1
+
 - Stock OpenWrt core and LuCI packages now share revision 14 across opkg and apk builds. Managed feeds use the same SDK recipe.
 - Compare seven days in Daily report → Changes, inspect hourly Video, Social, and Other traffic, and compare uploads and downloads through matching hours. Older reports show totals where the breakdown is unavailable.
 - Explore local processing, optional encrypted storage, and outbound connections in the [privacy guide](docs/privacy.md). Try the new device privacy examples and daily comparison in the tour.

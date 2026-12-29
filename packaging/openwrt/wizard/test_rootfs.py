@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
@@ -19,7 +20,7 @@ def script(path, body):
     path.chmod(0o700)
 
 
-def run(folder, kind):
+def run(folder, kind, fixtures=None):
     root = folder / 'root'
     root.mkdir()
     subprocess.run(['tar', 'xzf', image, '-C', root], check=True)
@@ -35,6 +36,23 @@ def run(folder, kind):
     script(root / "usr/sbin/df", "echo root 131072 32768 98304 25% /")
     script(root / 'usr/sbin/ubus', """echo '{"l3_device":"br-lan","ipv4-address":[{"address":"192.168.5.1","mask":24}]}'""")
     script(root / 'usr/sbin/sysupgrade', 'test "$1" = -b && tar czf "$2" etc/config/network')
+    program = launcher.resolve()
+    selected = {}
+    if fixtures:
+        # Simulate ARM64 metadata only. opkg stages the real ARM binaries, but
+        # this isolated x86 root cannot execute them. Test execution on hardware.
+        program = Path(shutil.copy2(program, folder))
+        selected = dict(ndpi=True, suricata=True)
+        for name in selected:
+            shutil.copy2(Path(fixtures)/f'wirehound-{name}-openwrt-arm64.whp', folder)
+        arch = 'aarch64_cortex-a53_neon-vfpv4'
+        script(root/'usr/sbin/uname', 'echo aarch64')
+        with (root/'etc/openwrt_release').open('a') as f:
+            f.write(f'\nDISTRIB_ARCH={arch}\n')
+        with (root/'etc/opkg.conf').open('a') as f:
+            f.write(f'\narch all 1\narch noarch 1\narch x86_64 10\narch {arch} 50\n')
+        (root/'proc/meminfo').write_text('MemTotal: 512000 kB\nMemAvailable: 410000 kB\n')
+        script(root/'usr/sbin/df', 'echo root 524288 32768 491520 6% /')
     if kind == 'GL.iNet':
         with (root / 'usr/lib/opkg/status').open('a') as f:
             f.write('\nPackage: gl-sdk4-ui-core\nVersion: 1\nArchitecture: all\nStatus: install ok installed\n\n')
@@ -47,12 +65,12 @@ exec unshare -Urnm sh -ec '
 ' _ "$cmd"
 """)
     env = dict(os.environ, PATH=str(folder) + ':' + os.environ['PATH'], HOME=str(folder), WH_ROOT=str(root))
-    proc = subprocess.Popen([launcher.resolve(), '-no-browser'], env=env, stdout=subprocess.PIPE, text=True)
+    proc = subprocess.Popen([program, '-no-browser'], env=env, stdout=subprocess.PIPE, text=True)
     try:
         proc.stdout.readline()
         url, token = proc.stdout.readline().strip().split('#')
         def api(action, ticket=''):
-            req = urllib.request.Request(url+'api', json.dumps(dict(action=action, ticket=ticket, address='192.168.5.1')).encode(),
+            req = urllib.request.Request(url+'api', json.dumps(dict(action=action, ticket=ticket, address='192.168.5.1', **selected)).encode(),
                 headers={'Origin':url.rstrip('/'), 'Content-Type':'application/json','X-Wizard':token})
             with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=45) as response:
                 return json.load(response)
@@ -65,6 +83,12 @@ exec unshare -Urnm sh -ec '
         assert result.get('installed') and result.get('backup'), result
         if os.getenv('WH_SCREENSHOTS') and kind == 'GL.iNet':
             capture(url, token, result)
+        plugins = root/'usr/share/wirehound/plugins'
+        for name in selected:
+            raw = (plugins/(name+'.whp')).read_bytes()
+            assert (plugins/(name+'.whp.setup')).read_text().strip() == hashlib.sha256(raw).hexdigest()
+            assert (folder/f'wirehound-{name}-openwrt-arm64.whp').read_bytes()[79:] == raw
+        selected.clear()
         assert Path(result['backup']).stat().st_mode & 0o777 == 0o600
         assert api('install', report['ticket']).get('error')
         history = root / 'tmp/wirehound'
@@ -84,6 +108,8 @@ exec unshare -Urnm sh -ec '
         reviewed = api('check')
         removed = api('uninstall', reviewed['ticket'])
         assert removed.get('removed'), removed
+        if fixtures:
+            assert not list(plugins.glob('*.whp*'))
         assert (Path(removed['backup']).parent / 'wirehound.uci').read_bytes() == before
         assert not (root / 'usr/bin/wirehound').exists()
         assert not (root / 'etc/init.d/wirehound').exists()
@@ -135,3 +161,7 @@ def capture(url, token, report):
 for edition in ['Standard OpenWrt', 'GL.iNet']:
     with tempfile.TemporaryDirectory() as tmp:
         run(Path(tmp), edition)
+
+    if os.getenv('WIREHOUND_SIGNED_FIXTURES'):
+        with tempfile.TemporaryDirectory() as tmp:
+            run(Path(tmp), edition, os.environ['WIREHOUND_SIGNED_FIXTURES'])

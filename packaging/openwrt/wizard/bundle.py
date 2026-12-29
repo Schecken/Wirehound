@@ -30,7 +30,11 @@ def main():
     os.environ["PATH"] = subprocess.check_output(["go", "env", "GOROOT"], text=True).strip() + "/bin:" + os.environ["PATH"]
     with tempfile.TemporaryDirectory() as tmp:
         dest = Path(tmp)
-        for name in ["main.go", "index.html", "probe.sh", "install.sh", "uninstall.sh"]:
+        (dest / "go.mod").write_text("module wirehound\n\ngo 1.27.5\n")
+        verifier = Path("internal/whpsign/verify.go")
+        (dest / verifier.parent).mkdir(parents=True)
+        shutil.copyfile(build.ROOT / verifier, dest / verifier)
+        for name in ["main.go", "options.go", "signed.go", "index.html", "probe.sh", "install.sh", "uninstall.sh"]:
             shutil.copyfile(HERE / name, dest / name)
         for arch in dict.fromkeys(args.arch):
             for kind in ["gl", "stock"]:
@@ -46,7 +50,7 @@ def main():
                 (folder / "bytes").write_text(str(sizes))
                 (folder / "SHA256SUMS").unlink()
         subprocess.run(["go", "build", "-trimpath", "-ldflags=-s -w", "-o", args.output.resolve(),
-                        "main.go"], cwd=dest, check=True, env=dict(os.environ, CGO_ENABLED="0", GOPROXY="off"))
+                        "main.go", "options.go", "signed.go"], cwd=dest, check=True, env=dict(os.environ, CGO_ENABLED="0", GOPROXY="off"))
 
 
 if __name__ == "__main__":

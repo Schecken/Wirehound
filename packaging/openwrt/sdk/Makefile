@@ -3,7 +3,8 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=wirehound
 PKG_VERSION:=1.0.0
 # Stock IPK, APK, and managed feed versions all come from this recipe.
-PKG_RELEASE:=14
+PKG_RELEASE:=15
+PKG_LICENSE:=MIT
 PKGARCH:=$(ARCH_PACKAGES)
 
 include $(INCLUDE_DIR)/package.mk

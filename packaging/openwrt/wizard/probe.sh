@@ -27,7 +27,7 @@ if [ -f /etc/glversion ] || [ -n "$(version gl-sdk4-ui-core)" ]; then
 fi
 echo "kind=$kind"
 for p in wirehound wirehound-gl luci-app-wirehound; do echo "$p=$(version "$p")"; done
-for f in /etc/config/wirehound /usr/bin/wirehound /etc/init.d/wirehound /etc/wirehound-installer /tmp/wirehound /usr/libexec/wirehound-panel /www/luci-static/resources/view/wirehound.js; do
+for f in /etc/config/wirehound /usr/share/wirehound/plugins/ndpi.whp /usr/share/wirehound/plugins/ndpi.whp.setup /usr/share/wirehound/plugins/suricata.whp /usr/share/wirehound/plugins/suricata.whp.setup /usr/bin/wirehound /etc/init.d/wirehound /etc/wirehound-installer /tmp/wirehound /usr/libexec/wirehound-panel /www/luci-static/resources/view/wirehound.js; do
  if [ -e "$f" ] || [ -L "$f" ]; then echo existing=yes; break; fi
 done
 if [ "$(uci -q get wirehound.main.access || :)" = password ] && [ -x /etc/init.d/wirehound ] && /etc/init.d/wirehound running >/dev/null 2>&1; then

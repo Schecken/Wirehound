@@ -61,8 +61,8 @@ ssh "$LAB" 'ubus call system board; opkg print-architecture; opkg list-installed
 </code></pre>
 <p>Require the expected firmware, <code>x86_64</code>, LuCI, space for unpacking and temporary files, and no previous installation.</p>
 <pre><code class="language-bash">ssh "$LAB" 'test ! -e /etc/config/wirehound &amp;&amp; mkdir -m 700 /tmp/wh-test'
-scp -O wirehound_1.0.0-14_x86_64.ipk luci-app-wirehound_1.0.0-14_all.ipk SHA256SUMS "$LAB:/tmp/wh-test/"
-ssh "$LAB" 'cd /tmp/wh-test &amp;&amp; sha256sum -c SHA256SUMS &amp;&amp; opkg install ./wirehound_1.0.0-14_x86_64.ipk ./luci-app-wirehound_1.0.0-14_all.ipk'
+scp -O wirehound_1.0.0-15_x86_64.ipk luci-app-wirehound_1.0.0-15_all.ipk SHA256SUMS "$LAB:/tmp/wh-test/"
+ssh "$LAB" 'cd /tmp/wh-test &amp;&amp; sha256sum -c SHA256SUMS &amp;&amp; opkg install ./wirehound_1.0.0-15_x86_64.ipk ./luci-app-wirehound_1.0.0-15_all.ipk'
 </code></pre>
 <h3 id="3-start-and-check-the-dashboard">3. Start and check the dashboard</h3>
 <p>Refresh LuCI. Under <strong>Services → Wirehound</strong>, choose <strong>Main LAN</strong>, <strong>Router RAM · clears on reboot</strong>, <strong>Router only · SSH tunnel</strong> and port <strong>8787</strong>. Select <strong>Start monitoring</strong>, then open the tunnel from your workstation.</p>

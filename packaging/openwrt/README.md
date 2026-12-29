@@ -55,8 +55,8 @@ Require the expected firmware, `x86_64`, LuCI, space for unpacking and temporary
 
 ```bash
 ssh "$LAB" 'test ! -e /etc/config/wirehound && mkdir -m 700 /tmp/wh-test'
-scp -O wirehound_1.0.0-14_x86_64.ipk luci-app-wirehound_1.0.0-14_all.ipk SHA256SUMS "$LAB:/tmp/wh-test/"
-ssh "$LAB" 'cd /tmp/wh-test && sha256sum -c SHA256SUMS && opkg install ./wirehound_1.0.0-14_x86_64.ipk ./luci-app-wirehound_1.0.0-14_all.ipk'
+scp -O wirehound_1.0.0-15_x86_64.ipk luci-app-wirehound_1.0.0-15_all.ipk SHA256SUMS "$LAB:/tmp/wh-test/"
+ssh "$LAB" 'cd /tmp/wh-test && sha256sum -c SHA256SUMS && opkg install ./wirehound_1.0.0-15_x86_64.ipk ./luci-app-wirehound_1.0.0-15_all.ipk'
 ```
 
 ### 3. Start and check the dashboard

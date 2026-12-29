@@ -1,5 +1,6 @@
 """Exercise the local desktop wizard in Chromium with every request intercepted."""
 import re
+import os
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -21,10 +22,12 @@ def exercise(browser, width, scenario):
     address = '192.168.8.1' if gl else '192.168.1.1'
     edition = 'GL.iNet' if gl else 'Standard OpenWrt'
     dashboard = f'https://{address}:8787/'
-    ready = scenario in ('stock', 'gl', 'failure')
-    report = dict(model=MODEL, firmware='24.10.8', edition=edition,
+    ready = scenario in ('slate-low', 'stock', 'gl', 'failure', 'plugins')
+    optional = scenario == 'plugins'
+    flow = ['check', 'check', 'install'] if optional else ['check', 'install']
+    report = dict(options=optional or scenario == 'slate-low', available=dict(ndpi=True, suricata=True), model=MODEL, firmware='24.10.8', edition=edition,
                   arch='aarch64_cortex-a53_neon-vfpv4', free=54, required=36,
-                  ram=128, ready=ready, ticket='reviewed' if ready else '',
+                  ram=400 if optional else 190, ready=ready, ticket='reviewed' if ready else '',
                   checks=[dict(name='Storage', ok=scenario != 'blocked',
                                detail='Enough space' if scenario != 'blocked'
                                else 'Not enough free space')])
@@ -47,6 +50,7 @@ def exercise(browser, width, scenario):
             assert request.headers.get('x-wizard') == TOKEN
             body = request.post_data_json
             assert body['address'] == address
+            assert body['ndpi'] == body['suricata'] == (optional and len(calls)>0)
             calls.append(body['action'])
             if body['action'] == 'check':
                 route.fulfill(json=report)
@@ -54,7 +58,7 @@ def exercise(browser, width, scenario):
                 assert scenario == 'existing' and body['ticket'] == 'remove'
                 route.fulfill(json=dict(removed=True, backup=BACKUP))
             else:
-                assert calls == ['check', 'install'] and ready
+                assert calls == flow and ready
                 assert body['ticket'] == 'reviewed'
                 if scenario == 'failure':
                     route.fulfill(json=dict(error='Install interrupted', backup=BACKUP))
@@ -87,12 +91,27 @@ def exercise(browser, width, scenario):
     assert calls == ['check']
     check_layout(page)
     install = page.get_by_role('button', name=re.compile('back up and install', re.I))
+    if scenario == 'slate-low':
+        expect(page.locator('#suricata')).to_be_disabled()
+        expect(page.locator('#ndpi')).to_be_enabled()
+        expect(page.locator('#memory')).to_contain_text('190 MiB free')
+    if optional:
+        for name in ('ndpi','suricata'):
+            checkbox = page.locator('#'+name)
+            expect(checkbox).not_to_be_checked()
+            checkbox.check()
+            expect(install).to_be_hidden()
+        if width == 1366 and os.getenv("WH_SCREENSHOTS"):
+            page.locator('#plugins').screenshot(path=Path(os.environ["WH_SCREENSHOTS"])/'setup-plugins.png')
+        page.locator('#review').click()
+        expect(install).to_be_visible()
+        check_layout(page)
     if ready:
         install.click()
         expect(body).to_contain_text(BACKUP)
         expect(body).to_contain_text('Install interrupted' if scenario == 'failure'
                                      else 'Open the router panel')
-        assert calls == ['check', 'install']
+        assert calls == flow
     else:
         assert not install.is_visible() or install.is_disabled()
         if scenario == 'existing':
@@ -120,7 +139,7 @@ if __name__ == '__main__':
     with sync_playwright() as driver:
         browser = driver.chromium.launch(executable_path='/usr/bin/chromium')
         for size in (320, 1366):
-            for case in ('stock', 'gl', 'blocked', 'existing', 'failure', 'unsafe'):
+            for case in ('slate-low', 'plugins', 'stock', 'gl', 'blocked', 'existing', 'failure', 'unsafe'):
                 exercise(browser, size, case)
                 print('PASS', size, case)
         browser.close()

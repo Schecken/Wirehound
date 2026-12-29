@@ -17,7 +17,7 @@ TARGETS = {"arm_cortex-a7": "arm", "arm_cortex-a7_neon-vfpv4": "arm",
            "aarch64_cortex-a53": "arm64", "aarch64_generic": "arm64",
            "aarch64_cortex-a53_neon-vfpv4": "arm64",
            "aarch64_cortex-a72": "arm64", "x86_64": "amd64"}
-VERSION = "1.0.0-7"
+VERSION = "1.0.0-9"
 
 
 def stock_versions(recipe):
@@ -94,6 +94,8 @@ def build(target, directory, glinet=False, public_key=None, version=VERSION):
                        cwd=ROOT, env=env, check=True)
         files = {
             "usr/bin/wirehound": (binary.read_bytes(), 0o755),
+            "usr/share/wirehound/LICENSE": ((ROOT / "LICENSE").read_bytes(), 0o644),
+            "usr/share/wirehound/THIRD_PARTY_NOTICES.txt": ((ROOT / "THIRD_PARTY_NOTICES.txt").read_bytes(), 0o644),
             "usr/libexec/wirehound-volume": ((HERE / "wirehound-volume").read_bytes(), 0o755),
             "usr/share/wirehound/usb.toml": ((HERE / "usb.toml").read_bytes(), 0o644),
             "etc/init.d/wirehound": ((HERE / "wirehound.init").read_bytes(), 0o755),

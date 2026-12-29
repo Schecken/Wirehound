@@ -34,6 +34,11 @@ footer{font-size:14px;color:var(--sub);padding:16px 8px}
 ul{list-style:none;padding:0}
 ul li{border-top:1px solid var(--line);padding:10px 0}
 ul span{display:block;color:var(--sub);font-size:14px}
+fieldset{border:1px solid var(--line);border-radius:12px;min-width:0;margin:16px 0;padding:12px 16px}
+legend{font-weight:650;padding:0 6px;color:var(--mint)}
+fieldset label{display:flex;align-items:center;gap:10px;margin:0;min-height:44px;cursor:pointer}
+fieldset input{width:20px;height:20px;padding:0;accent-color:var(--mint)}
+fieldset p{font-size:14px;margin:0 0 8px}
 .good{color:var(--mint)}
 .warn{color:var(--amber)}
 #confirm-uninstall{background:var(--amber);color:#221807}
@@ -71,6 +76,17 @@ Wirehound <span>Router setup</span>
 <p id="summary"></p>
 <p id="capacity"></p>
 <ul></ul>
+<fieldset id="plugins" hidden>
+<legend>Optional plugins</legend>
+<label><input type="checkbox" id="ndpi">nDPI</label>
+<p>Identify more apps from traffic samples. Uses extra memory.</p>
+<label><input type="checkbox" id="suricata">Suricata</label>
+<p>Alert on rule matches. Setup needs 272 MiB free RAM. Running checks can slow down routing.</p>
+<p id="memory" hidden></p>
+<p id="source"></p>
+<p>Both start off. Enable them later in Settings → Plugins.</p>
+<button type="button" id="review" hidden>Review selection</button>
+</fieldset>
 <p id="backup" hidden>Settings backup on this computer</p>
 <code hidden></code>
 <p id="guide"></p>
@@ -102,6 +118,17 @@ const select = selector => document.querySelector(selector);
 const form = select('form'), address = select('#address'), panel = select('section');
 const install = select('#install'), link = select('a'), again = select('#again');
 const uninstall = select('#uninstall'), removal = select('#removal');
+const plugins = select('#plugins'), review = select('#review');
+const ndpi = select('#ndpi'), suricata = select('#suricata');
+plugins.onchange = () => {
+  ticket = '';
+  install.hidden = true;
+  review.hidden = false;
+  select('#capacity').textContent = 'Review your selection to update the space check.';
+  select('#warning').textContent = '';
+  select('ul').replaceChildren();
+};
+review.onclick = () => request('check');
 const token = location.hash.slice(1);
 let ticket = '', target = '', busy = false;
 
@@ -129,6 +156,30 @@ function show(result, action) {
   const removable = done && !applying && result.removable === true && result.ticket;
   const ready = !done && !applying && !result.error && result.ready && result.ticket;
   ticket = (ready || removable) ? result.ticket : '';
+  plugins.hidden = applying || !result.options;
+  if (plugins.hidden) ndpi.checked = suricata.checked = false;
+  review.hidden = true;
+  if (!plugins.hidden) {
+    const missing = [];
+    for (const item of [ndpi, suricata]) {
+      item.disabled = !result.available?.[item.id];
+      if (item.disabled) {
+        item.checked = false;
+        missing.push('wirehound-' + item.id + '-openwrt-arm64.whp');
+      }
+    }
+    select('#source').textContent = missing.length ?
+      'To unlock unavailable options, place the signed files next to Wirehound Setup and check again. Missing or invalid: ' + missing.join(', ') :
+      'Both plugin signatures verified on this computer.';
+    const memory = select('#memory');
+    memory.hidden = !result.available?.suricata || result.ram >= 272;
+    if (!memory.hidden) {
+      suricata.disabled = true;
+      suricata.checked = false;
+      memory.textContent = 'Suricata unavailable · ' + result.ram + ' MiB free. Leave it off to continue.';
+    }
+    review.hidden = ready;
+  }
   uninstall.hidden = !removable;
   select('#removal-target').textContent = removable ?
     [result.model,target,result.edition,`Wirehound ${result.installed}`].filter(Boolean).join(' · ') : '';
@@ -188,7 +239,7 @@ async function request(action) {
   try {
     const response = await fetch('/api', {
       method:'POST', headers:{'Content-Type':'application/json','X-Wizard':token},
-      body:JSON.stringify({action,address:target,ticket}), redirect:'error'
+      body:JSON.stringify({action,address:target,ticket,ndpi:ndpi.checked,suricata:suricata.checked}), redirect:'error'
     });
     result = await response.json();
     if (!result || (!response.ok && !result.error)) throw Error();
@@ -215,6 +266,7 @@ form.onsubmit = event => {
     address.reportValidity();
     return;
   }
+  ndpi.checked = suricata.checked = false;
   target = value;
   ticket = '';
   request('check');

@@ -7,7 +7,7 @@
 <p>Wirehound adds a dashboard to your existing firmware. <strong>Never upload a package to Firmware Upgrade or Restore.</strong> Use a spare router. Keep your main gateway running.</p>
 <h2 id="downloads">Downloads</h2>
 <p><strong><a href="https://github.com/Schecken/Wirehound/releases/latest/download/Wirehound-Setup">Download Wirehound Setup for Linux x86-64</a></strong> · <a href="https://github.com/Schecken/Wirehound/releases/latest/download/SHA256SUMS">Check file hashes</a> · <a href="#manual-installation">Manual packages</a></p>
-<p>Get <strong>one file</strong> for installation and removal. Choose <strong>Raw</strong> if you see a preview. Run <code>sha256sum Wirehound-Setup</code> in the download folder. Compare the result with a trusted copy of the checksums before running Setup. There’s no public package feed.</p>
+<p>Setup includes installation and removal. Download optional engines separately. Run <code>sha256sum Wirehound-Setup</code> in the download folder. Compare the result with a trusted copy of the checksums before running Setup. There’s no public package feed.</p>
 <p><a href="https://github.com/Schecken/Wirehound/releases/latest/download/THIRD_PARTY_NOTICES.txt">Third-party notices</a></p>
 <h2 id="guided-installation">Guided installation</h2>
 <p>You need a Linux x86-64 computer with OpenSSH and a compatible <strong>opkg</strong> router. This download covers the two <a href="#manual-installation">listed architectures</a>. Use the <a href="packaging-openwrt-lab-INSTALL.html">APK lab instructions</a> for apk instead.</p>
@@ -24,6 +24,8 @@
 <h3 id="3-review-and-install">3. Review and install</h3>
 <p>Check the model, firmware, and edition. If a check fails, follow the message and check again. <strong>Already installed</strong> means you can skip to the last screen below.</p>
 <p><a href="files/docs/showcase/setup-review.png" title="Open full-size screenshot"><img alt="Standard OpenWrt review showing compatibility, storage, memory, and Back up and install" loading="lazy" src="files/docs/showcase/setup-review.png"/></a></p>
+<p>On supported ARM64 routers, <a href="optional-engines.html">nDPI and Suricata</a> are optional. Place their signed files beside Setup before checking the router. Select either, both, or neither. Choose <strong>Review selection</strong> after changing a choice.</p>
+<p><a href="files/docs/showcase/setup-plugins.png" title="Open full-size screenshot"><img alt="Optional engines in Wirehound Setup" loading="lazy" src="files/docs/showcase/setup-plugins.png"/></a></p>
 <p>Select <strong>Back up and install</strong> once. Stay connected. Setup verifies a settings backup in your home folder. Keep it private. It may contain passwords and excludes firmware and traffic history. If interrupted, check the router again before retrying.</p>
 <h3 id="4-start-monitoring">4. Start monitoring</h3>
 <p>Keep the backup at the location shown. Sign in to the router’s usual administration page over HTTPS and refresh it.</p>
@@ -59,22 +61,22 @@
 <tr>
 <td>GL.iNet</td>
 <td><code>aarch64_cortex-a53_neon-vfpv4</code></td>
-<td><a href="https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-gl_1.0.0-7_aarch64_cortex-a53_neon-vfpv4.ipk">GL.iNet plug-in</a></td>
+<td><a href="https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-gl_1.0.0-9_aarch64_cortex-a53_neon-vfpv4.ipk">GL.iNet plug-in</a></td>
 </tr>
 <tr>
 <td>Standard OpenWrt</td>
 <td><code>aarch64_cortex-a53_neon-vfpv4</code></td>
-<td><a href="https://github.com/Schecken/Wirehound/releases/latest/download/wirehound_1.0.0-14_aarch64_cortex-a53_neon-vfpv4.ipk">Wirehound</a> + <a href="https://github.com/Schecken/Wirehound/releases/latest/download/luci-app-wirehound_1.0.0-14_all.ipk">LuCI controls</a></td>
+<td><a href="https://github.com/Schecken/Wirehound/releases/latest/download/wirehound_1.0.0-15_aarch64_cortex-a53_neon-vfpv4.ipk">Wirehound</a> + <a href="https://github.com/Schecken/Wirehound/releases/latest/download/luci-app-wirehound_1.0.0-15_all.ipk">LuCI controls</a></td>
 </tr>
 <tr>
 <td>GL.iNet</td>
 <td><code>x86_64</code></td>
-<td><a href="https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-gl_1.0.0-7_x86_64.ipk">GL.iNet plug-in</a></td>
+<td><a href="https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-gl_1.0.0-9_x86_64.ipk">GL.iNet plug-in</a></td>
 </tr>
 <tr>
 <td>Standard OpenWrt</td>
 <td><code>x86_64</code></td>
-<td><a href="https://github.com/Schecken/Wirehound/releases/latest/download/wirehound_1.0.0-14_x86_64.ipk">Wirehound</a> + <a href="https://github.com/Schecken/Wirehound/releases/latest/download/luci-app-wirehound_1.0.0-14_all.ipk">LuCI controls</a></td>
+<td><a href="https://github.com/Schecken/Wirehound/releases/latest/download/wirehound_1.0.0-15_x86_64.ipk">Wirehound</a> + <a href="https://github.com/Schecken/Wirehound/releases/latest/download/luci-app-wirehound_1.0.0-15_all.ipk">LuCI controls</a></td>
 </tr>
 </tbody>
 </table></div>

@@ -29,6 +29,7 @@ import (
 	"wirehound/internal/ndpi"
 	"wirehound/internal/passive"
 	"wirehound/internal/resolver"
+	"wirehound/internal/whpsign"
 )
 
 //go:embed packages.sha256
@@ -108,9 +109,12 @@ func openManager(source, data string, nets []netip.Prefix, cat *intel.Catalog, s
 	if router {
 		m.fallback = passive.NewSessions()
 	}
-	for _, name := range []string{"athar", "suricata", "apps", "ndpi"} {
+	for _, name := range []string{"athar", "ndpi", "apps", "suricata"} {
 		if !m.allowed(name) {
 			continue
+		}
+		if err := m.setup(name); err != nil {
+			m.failed[name] = true
 		}
 		if marker, err := os.Lstat(filepath.Join(root, name+".enabled")); err == nil && marker.Mode().IsRegular() {
 			if err = m.activate(name, false); err != nil {
@@ -155,6 +159,14 @@ func (m *Manager) install(name string, src io.Reader) error {
 		raw, err = io.ReadAll(io.LimitReader(src, MaxPackage+1))
 	}
 	archives, files, _ := manifest(name)
+	// Uploaded engines must be signed. Offline packages in the trusted
+	// local catalog are still checked against the exact release digest.
+	if src != nil && (name == "ndpi" || name == "suricata") && !bytes.HasPrefix(raw, []byte(whpsign.Header)) {
+		return invalid
+	}
+	if err == nil && len(raw) <= MaxPackage && bytes.HasPrefix(raw, []byte(whpsign.Header)) {
+		raw, err = whpsign.Verify(raw, pin(archives, name+".whp"))
+	}
 	if err != nil || len(raw) > MaxPackage || fmt.Sprintf("%x", sha256.Sum256(raw)) != pin(archives, name+".whp") {
 		return invalid
 	}
@@ -356,7 +368,7 @@ func (m *Manager) List() []config.Plugin {
 		if m.router && p.ID == "ndpi" {
 			p.Version = "4.2 · ARM64"
 		}
-		if !m.router && p.ID == "ndpi" && !p.Local && !p.Installed && !m.appsDPI {
+		if !m.router && p.ID == "ndpi" && !p.Local && !p.Installed && !m.appsDPI && !ndpi.Supported() {
 			continue
 		}
 		p.Enabled = m.running(p.ID)

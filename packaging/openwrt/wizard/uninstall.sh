@@ -50,4 +50,14 @@ cmp -s "$config" "$dir/settings"
 uci set wirehound.main.enabled=0
 uci commit wirehound
 [ "$(uci get wirehound.main.enabled)" = 0 ]
+# Only remove unmodified setup-owned copies. Never touch plugin data or history.
+for name in ndpi suricata; do
+ file=/usr/share/wirehound/plugins/$name.whp
+ [ ! -L /usr/share/wirehound ] && [ ! -L /usr/share/wirehound/plugins ] || continue
+ [ -f "$file" ] && [ ! -L "$file" ] && [ -f "$file.setup" ] && [ ! -L "$file.setup" ] || continue
+ [ "$(wc -c < "$file.setup")" -eq 65 ] || continue
+ actual=$(sha256sum "$file")
+ [ "${actual%% *}" = "$(cat "$file.setup")" ] || continue
+ rm -f "$file" "$file.setup"
+done
 echo WIZARD_REMOVED

@@ -1,6 +1,6 @@
 {
  "name": "os-wirehound",
- "version": "1.0.0",
+ "version": "1.0.0_19",
  "origin": "net-mgmt/os-wirehound",
  "maintainer": "local@localhost",
  "www": "https://localhost/",
@@ -8,6 +8,7 @@
  "desc": "Local installation and service controls for the Wirehound Heavy profile.",
  "prefix": "/usr/local",
  "files": {
+  "/usr/local/share/wirehound/LICENSE": "-",
   "/usr/local/etc/rc.syshook.d/start/50-wirehound": "-",
   "/usr/local/etc/rc.syshook.d/stop/50-wirehound": "-",
   "/usr/local/sbin/wirehound": "-",

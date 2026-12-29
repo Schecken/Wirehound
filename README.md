@@ -45,9 +45,26 @@ Start a movie on your TV. Select it on the diagram to see its connections, name 
 [Linux x86-64](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-1.0.0-linux-amd64.tar.gz) · [Linux ARM64](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-1.0.0-linux-arm64.tar.gz) · [macOS Apple silicon](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-1.0.0-darwin-arm64.tar.gz) · [FreeBSD x86-64](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-1.0.0-freebsd-amd64.tar.gz) · [Checksums](https://github.com/Schecken/Wirehound/releases/latest/download/SHA256SUMS)
 
 - **Computer** — [Run the sample](docs/quickstart.md#first-run) or [build from source](docs/dashboard.md#install-wirehound).
-- **OPNsense** — [Download the amd64 plugin](https://github.com/Schecken/Wirehound/releases/latest/download/os-wirehound-1.0.0_18.pkg). Follow the [installation and recovery guide](packaging/opnsense/README.md), then open **Services → Wirehound**.
+- **OPNsense** — [Download the amd64 plugin](https://github.com/Schecken/Wirehound/releases/latest/download/os-wirehound-1.0.0_19.pkg). Follow the [installation and recovery guide](packaging/opnsense/README.md), then open **Services → Wirehound**.
 - **GL.iNet and OpenWrt** — [Download Wirehound Setup](https://github.com/Schecken/Wirehound/releases/latest/download/Wirehound-Setup) and follow the [illustrated guide](packaging/openwrt/START-HERE.md). The wizard checks compatibility and backs up settings. Your existing firmware stays in place. [Manual packages](packaging/openwrt/START-HERE.md#manual-installation) are also available.
+
+[FreeBSD Heavy](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-heavy-1.0.0-freebsd-amd64.tar.gz) · OpenWrt 25.12 signed APK repositories for [x86-64](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-openwrt-25.12-1.0.0-r15-x86_64.tar.gz) and [ARM64 generic](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-openwrt-25.12-1.0.0-r15-aarch64_generic.tar.gz)
 
 On routers using RAM storage, restarting the router clears history. [Check your storage and backup options](docs/privacy.md).
 
 [Operator guide](docs/11-operator.md) · [Compare profiles](docs/dashboard.md#compare-profiles)
+
+## Optional plugins
+
+Install either, both, or neither. **nDPI** helps identify apps. **Suricata** alerts on rule matches and can slow down routing. Both run locally and start disabled.
+
+| System | App identification | Rule alerts |
+| --- | --- | --- |
+| OPNsense and FreeBSD amd64 | [nDPI](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-ndpi-freebsd-amd64.whp) | [Suricata](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-suricata-freebsd-amd64.whp) |
+| GL.iNet and OpenWrt ARM64 | [nDPI](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-ndpi-openwrt-arm64.whp) | [Suricata](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-suricata-openwrt-arm64.whp) |
+
+[Setup and memory requirements](docs/optional-engines.md) · [Engine notices](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-engine-notices.tar.gz) · [Matching source and build recipes](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-engine-source.tar)
+
+## Licence
+
+Wirehound is [MIT licensed](LICENSE). You can use, modify, and distribute it for free, including commercially. Keep the copyright and licence notice with copies. [Third-party components](THIRD_PARTY_NOTICES.txt) and [optional inspection engines](docs/optional-engines.md) retain their own licences.

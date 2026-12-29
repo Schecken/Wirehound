@@ -29,6 +29,7 @@ SECTIONS = {
     },
     "Run and maintain": {
         "docs/11-operator.md": "Heavy operator guide",
+        "docs/optional-engines.md": "Optional inspection engines",
         "docs/heavy-reference.md": "Heavy reference",
         "docs/10-packet-rules.md": "Packet rules",
         "packaging/pihole/README.md": "Pi-hole integration",
@@ -63,7 +64,8 @@ def build(root, site):
     output = site / "guides"
     output.mkdir(parents=True)
     (site / ".nojekyll").touch()
-    shutil.copytree(root / "docs/releases/router-setup", site / "releases/router-setup")
+    downloads = root / "docs/releases/router-setup"
+    shutil.copytree(downloads if downloads.is_dir() else root / "releases/router-setup", site / "releases/router-setup")
     shutil.copyfile(root / "web/hound.svg", output / "hound.svg")
     shutil.copyfile(Path(__file__).with_name("guide.css"), output / "guide.css")
     tour = tour.replace("../releases/router-setup/", "releases/router-setup/")
@@ -76,6 +78,7 @@ def build(root, site):
         sections.append(f"<section><h2>{title}</h2>{links}</section>")
     intro = '<p class="label">Wirehound guides</p><h1>What do you want to do?</h1>'
     intro += '<p><a href="https://github.com/Schecken/Wirehound/releases/latest">Download the latest release and verify your files →</a></p>'
+    intro += '<p><a href="optional-engines.html">Download optional nDPI and Suricata plugins →</a></p>'
     featured = [
         ("dashboard", "wires", "Find your devices"),
         ("daily-report", "guide/lagoon", "Compare traffic"),
@@ -115,13 +118,15 @@ def build(root, site):
                 dest = output / pages[target]
             elif str(rel) in ("docs/index.html", "README.md"):
                 dest = site / "index.html"
-            elif rel.parts[:2] == ("docs", "releases"):
-                dest = site / rel.relative_to("docs")
+            elif rel.parts[0] == "releases":
+                dest = site / rel
             else:
-                if target.suffix not in (".png", ".jpg", ".svg", ".service", ".sha256", ".yaml", ".sh", ".json", ".toml", ".timer", ".go", ".tsv", ".txt", ".ndjson", ".rules"):
+                if rel != Path("LICENSE") and target.suffix not in (".png", ".jpg", ".svg", ".service", ".sha256", ".yaml", ".sh", ".json", ".toml", ".timer", ".go", ".tsv", ".txt", ".ndjson", ".rules"):
                     raise ValueError(rel)
                 dest = output / "files" / rel
                 # A Pages preview inside the checkout must not create incomplete Go packages.
+                if rel == Path("LICENSE"):
+                    dest = dest.with_suffix(".txt")
                 if target.suffix == ".go":
                     dest = dest.with_suffix(".go.txt")
                 dest.parent.mkdir(parents=True, exist_ok=True)

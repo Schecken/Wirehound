@@ -23,11 +23,22 @@ The launcher binds to IPv4 loopback on a random port and checks the host, origin
 
 Setup verifies the settings backup, rechecks the router, checks IPK digests, runs an opkg dry run, and verifies installed versions. Existing settings, RAM history, or installed files block a fresh install. Inspect interrupted installs manually. The backup excludes history and firmware. [APK setup](../lab/INSTALL.md) is separate.
 
+## Optional ARM64 plugins
+
+Place the matching signed files beside the launcher before **Check router**. Only select the plugins you want. Choose **Review selection** to check the new storage and memory requirements, then confirm the installation.
+
+| File | Purpose | Extra available RAM required |
+| --- | --- | --- |
+| `wirehound-ndpi-openwrt-arm64.whp` | Identify more applications | 32 MiB |
+| `wirehound-suricata-openwrt-arm64.whp` | Alert on rule matches | 192 MiB |
+
+Both start disabled. Open **Settings → Plugins** to enable one at a time and check routing performance. The installer retains verified copies on flash. A new RAM history folder after reboot installs fresh disabled copies. Removing a plugin from the dashboard leaves the installer copy intact.
+
 ## Removing Wirehound
 
 For unmanaged opkg packages, a second confirmation checks the router boot, operation, versions, and settings hash. Pending edits or mismatches block removal. Use the [original installer](../lab/INSTALL.md) for managed packages.
 
-Setup backs up router and Wirehound settings, stops monitoring, and removes the packages. History and disabled settings remain. Check service state after interruptions. Review retained settings before a manual reinstall.
+Setup backs up router and Wirehound settings, stops monitoring, and removes the packages and unchanged plugin copies it staged. History and disabled settings remain. Check service state after interruptions. Review retained settings before a manual reinstall.
 
 ## Verification
 
@@ -38,3 +49,5 @@ python3 packaging/openwrt/wizard/test_rootfs.py /path/to/openwrt-24.10.2-x86-64-
 ```
 
 The browser test needs Playwright and Chromium. The isolated test needs Linux user, mount, and network namespaces, the checked x86-64 root filesystem, and the x86-64 bundle. It substitutes the SSH transport, unbooted network and resource data, backup producer, and GL SDK dependency. Both paths run real opkg. Set `WH_SCREENSHOTS` to a writable output directory to capture documentation examples with Chromium. The existing-dashboard example uses simulated HTTPS status. Refresh the matching embedded PNGs in the offline instructions page when changing screenshots.
+
+Set WIREHOUND_SIGNED_FIXTURES to the private directory with the two signed ARM64 files to exercise the real verifier and both plugins in the root filesystem test. This variant simulates ARM64 package metadata on an x86-64 test root. It does not run ARM executables.

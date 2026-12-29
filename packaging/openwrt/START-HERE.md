@@ -6,7 +6,7 @@ Wirehound adds a dashboard to your existing firmware. **Never upload a package t
 
 **[Download Wirehound Setup for Linux x86-64](https://github.com/Schecken/Wirehound/releases/latest/download/Wirehound-Setup)** · [Check file hashes](https://github.com/Schecken/Wirehound/releases/latest/download/SHA256SUMS) · [Manual packages](#manual-installation)
 
-Get **one file** for installation and removal. Choose **Raw** if you see a preview. Run `sha256sum Wirehound-Setup` in the download folder. Compare the result with a trusted copy of the checksums before running Setup. There’s no public package feed.
+Setup includes installation and removal. Download optional engines separately. Run `sha256sum Wirehound-Setup` in the download folder. Compare the result with a trusted copy of the checksums before running Setup. There’s no public package feed.
 
 [Third-party notices](https://github.com/Schecken/Wirehound/releases/latest/download/THIRD_PARTY_NOTICES.txt)
 
@@ -38,6 +38,10 @@ Verify the SSH host key before accepting it. Stop on an unexpected change. Enter
 Check the model, firmware, and edition. If a check fails, follow the message and check again. **Already installed** means you can skip to the last screen below.
 
 ![Standard OpenWrt review showing compatibility, storage, memory, and Back up and install](../../docs/showcase/setup-review.png)
+
+On supported ARM64 routers, [nDPI and Suricata](../../docs/optional-engines.md) are optional. Place their signed files beside Setup before checking the router. Select either, both, or neither. Choose **Review selection** after changing a choice.
+
+![Optional engines in Wirehound Setup](../../docs/showcase/setup-plugins.png)
 
 Select **Back up and install** once. Stay connected. Setup verifies a settings backup in your home folder. Keep it private. It may contain passwords and excludes firmware and traffic history. If interrupted, check the router again before retrying.
 
@@ -76,10 +80,10 @@ Match the exact architecture from `opkg print-architecture` and the installed fi
 
 | Firmware | Exact architecture | Manual packages |
 | --- | --- | --- |
-| GL.iNet | `aarch64_cortex-a53_neon-vfpv4` | [GL.iNet plug-in](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-gl_1.0.0-7_aarch64_cortex-a53_neon-vfpv4.ipk) |
-| Standard OpenWrt | `aarch64_cortex-a53_neon-vfpv4` | [Wirehound](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound_1.0.0-14_aarch64_cortex-a53_neon-vfpv4.ipk) + [LuCI controls](https://github.com/Schecken/Wirehound/releases/latest/download/luci-app-wirehound_1.0.0-14_all.ipk) |
-| GL.iNet | `x86_64` | [GL.iNet plug-in](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-gl_1.0.0-7_x86_64.ipk) |
-| Standard OpenWrt | `x86_64` | [Wirehound](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound_1.0.0-14_x86_64.ipk) + [LuCI controls](https://github.com/Schecken/Wirehound/releases/latest/download/luci-app-wirehound_1.0.0-14_all.ipk) |
+| GL.iNet | `aarch64_cortex-a53_neon-vfpv4` | [GL.iNet plug-in](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-gl_1.0.0-9_aarch64_cortex-a53_neon-vfpv4.ipk) |
+| Standard OpenWrt | `aarch64_cortex-a53_neon-vfpv4` | [Wirehound](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound_1.0.0-15_aarch64_cortex-a53_neon-vfpv4.ipk) + [LuCI controls](https://github.com/Schecken/Wirehound/releases/latest/download/luci-app-wirehound_1.0.0-15_all.ipk) |
+| GL.iNet | `x86_64` | [GL.iNet plug-in](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-gl_1.0.0-9_x86_64.ipk) |
+| Standard OpenWrt | `x86_64` | [Wirehound](https://github.com/Schecken/Wirehound/releases/latest/download/wirehound_1.0.0-15_x86_64.ipk) + [LuCI controls](https://github.com/Schecken/Wirehound/releases/latest/download/luci-app-wirehound_1.0.0-15_all.ipk) |
 
 Verify the files against [SHA256SUMS](https://github.com/Schecken/Wirehound/releases/latest/download/SHA256SUMS). For APK-based lab routers, see the [lab installation guide](lab/INSTALL.md).
 

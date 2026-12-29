@@ -52,26 +52,31 @@ type check struct {
 	Detail string `json:"detail"`
 }
 type report struct {
-	Removable   bool    `json:"removable,omitempty"`
-	Removed     bool    `json:"removed,omitempty"`
-	RemovalNote string  `json:"removalNote,omitempty"`
-	Error       string  `json:"error,omitempty"`
-	Ticket      string  `json:"ticket,omitempty"`
-	Model       string  `json:"model"`
-	Firmware    string  `json:"firmware"`
-	Edition     string  `json:"edition"`
-	Arch        string  `json:"arch"`
-	Free        int     `json:"free"`
-	RAM         int     `json:"ram"`
-	Required    int     `json:"required"`
-	Checks      []check `json:"checks"`
-	Installed   string  `json:"installed,omitempty"`
-	Ready       bool    `json:"ready"`
-	Backup      string  `json:"backup,omitempty"`
-	Dashboard   string  `json:"dashboard,omitempty"`
-	Guide       string  `json:"guide,omitempty"`
+	Options     bool      `json:"options,omitempty"`
+	Available   selection `json:"available"`
+	Removable   bool      `json:"removable,omitempty"`
+	Removed     bool      `json:"removed,omitempty"`
+	RemovalNote string    `json:"removalNote,omitempty"`
+	Error       string    `json:"error,omitempty"`
+	Ticket      string    `json:"ticket,omitempty"`
+	Model       string    `json:"model"`
+	Firmware    string    `json:"firmware"`
+	Edition     string    `json:"edition"`
+	Arch        string    `json:"arch"`
+	Free        int       `json:"free"`
+	RAM         int       `json:"ram"`
+	Required    int       `json:"required"`
+	Checks      []check   `json:"checks"`
+	Installed   string    `json:"installed,omitempty"`
+	Ready       bool      `json:"ready"`
+	Backup      string    `json:"backup,omitempty"`
+	Dashboard   string    `json:"dashboard,omitempty"`
+	Guide       string    `json:"guide,omitempty"`
 }
-type request struct{ Action, Address, Ticket string }
+type request struct {
+	Action, Address, Ticket string
+	selection
+}
 type router map[string]string
 
 func number(s string) int {
@@ -235,7 +240,7 @@ func save(home string, data []byte) (string, error) {
 	return path, nil
 }
 
-func payload(p router) ([]byte, string, error) {
+func payload(p router, plugins pluginFiles) ([]byte, string, error) {
 	var buf bytes.Buffer
 	w := tar.NewWriter(&buf)
 	args := "set --"
@@ -243,8 +248,17 @@ func payload(p router) ([]byte, string, error) {
 	if p["kind"] == "stock" {
 		names = append(names, "ui.ipk")
 	}
+	for _, name := range engines {
+		if plugins[name] != nil {
+			names = append(names, name+".whp")
+		}
+	}
 	for _, name := range names {
-		file, err := readPackage(p.folder() + name)
+		var err error
+		file := plugins[strings.TrimSuffix(name, ".whp")]
+		if file == nil {
+			file, err = readPackage(p.folder() + name)
+		}
 		if err != nil {
 			return nil, "", err
 		}
@@ -257,6 +271,9 @@ func payload(p router) ([]byte, string, error) {
 		}
 	}
 	err := w.Close()
+	for _, name := range engines {
+		args += "\n" + name + "=" + quote(p[name])
+	}
 	return buf.Bytes(), args, err
 }
 
@@ -306,7 +323,7 @@ func (p router) reviewID(action string) string {
 	if action == "uninstall" {
 		return strings.Join([]string{p.identity(), p["config"], p["wirehound-gl"], p["wirehound"], p["luci-app-wirehound"]}, "|")
 	}
-	return p.identity()
+	return strings.Join([]string{p.identity(), p["ndpi"], p["suricata"]}, "|")
 }
 func (r report) allows(action string) bool {
 	return action == "install" && r.Ready || action == "uninstall" && r.Removable
@@ -324,6 +341,7 @@ func (w *wizard) handle(q request) report {
 	if q.Action == "check" {
 		w.ticket = ""
 		p, r := w.inspect(q.Address)
+		p.options(q.selection, &r)
 		if r.Ready || r.Removable {
 			w.operation = "install"
 			if r.Removable {
@@ -342,6 +360,7 @@ func (w *wizard) handle(q request) report {
 	}
 	w.ticket = ""
 	p, r := w.inspect(q.Address)
+	p.options(q.selection, &r)
 	if !r.allows(q.Action) || p.reviewID(q.Action) != w.identity {
 		return report{Error: "The router or its settings changed. Check again."}
 	}
@@ -356,6 +375,7 @@ func (w *wizard) handle(q request) report {
 	fail := report{Backup: path, Error: "Setup could not confirm installation. Keep the backup and check the router again. Do not force a reinstall."}
 	// Recheck after backup, then pin the boot and package selection in the upload session.
 	current, check := w.inspect(q.Address)
+	plugins := current.options(q.selection, &check)
 	if !check.allows(q.Action) || current.reviewID(q.Action) != w.identity {
 		return report{Backup: path, Error: "The router changed during backup. Check again."}
 	}
@@ -363,7 +383,7 @@ func (w *wizard) handle(q request) report {
 	if q.Action == "uninstall" {
 		return w.remove(q.Address, p, r, path, guard)
 	}
-	body, args, err := payload(p)
+	body, args, err := payload(p, plugins)
 	if err != nil {
 		return report{Error: "This setup bundle is incomplete. Get a new copy."}
 	}
@@ -373,8 +393,11 @@ func (w *wizard) handle(q request) report {
 	}
 	current, result := w.inspect(q.Address)
 	version, _ := readPackage(p.folder() + "version")
-	if current.identity() != w.identity || result.Installed != string(version) || result.Installed == "" || result.Error != "" {
+	if current.identity() != p.identity() || result.Installed != string(version) || result.Installed == "" || result.Error != "" {
 		return fail
+	}
+	if len(plugins) > 0 {
+		result.Guide += " Selected plugins start disabled. Review them in Settings → Plugins before enabling. Inspection can increase router load."
 	}
 	result.Backup = path
 	return result

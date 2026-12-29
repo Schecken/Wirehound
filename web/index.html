@@ -504,7 +504,7 @@
 <p id="plugin-requirements">{{if .Router}}Use a matching offline package. Enabled plugins use extra memory. Start with Applications.{{else if .PluginCatalog}}In OPNsense use Services → Wirehound to choose the capture mode. Full capture can miss traffic on busy gateways.{{else}}Plugin controls appear when a supported monitor starts with a plugin catalog.{{end}}</p></section>
 <section class="settings-block" id="plugins" aria-labelledby="plugins-title">
 <div class="section-title"><h2 id="plugins-title">▣ Plugin manager</h2><span class="mode">Local packages</span></div>
-{{if .Router}}<p>Applications and Athar are included for offline installation. Import matching ARM64 files for nDPI or Suricata. RAM installations clear on reboot.</p>{{end}}<p>Install adds a plugin to this device. Enable starts it. Disable stops it and keeps its settings.</p>
+{{if .Router}}<p>Applications and Athar are included for offline installation. Inspection engines require ARM64. Setup selections return disabled after a RAM reset.</p>{{end}}<p>Use a signed .whp file for nDPI or Suricata. Install adds a plugin to this device. Enable starts it. Disable stops it and keeps its settings.</p>
 <div class="plugin-grid">
 {{range .Plugins}}
 <article class="plugin-card" id="module-{{.ID}}" data-plugin="{{.ID}}" data-active="{{.Enabled}}">

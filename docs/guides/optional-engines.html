@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Optional inspection engines · Wirehound</title><link rel="stylesheet" href="guide.css">
+<header><a href="../index.html"><img src="hound.svg" alt="" width="35"> Wirehound</a>
+<a href="index.html">Guides</a><a href="../index.html#start">Get started</a></header>
+<main><nav><a href="index.html">← All guides</a><div class="toc"><a href="#download-a-signed-plugin">Download a signed plugin</a><a href="#new-glinet-or-openwrt-installation">New GL.iNet or OpenWrt installation</a><a href="#existing-installation-or-opnsense">Existing installation or OPNsense</a><a href="#licences-and-source">Licences and source</a></div><details><summary>On this page</summary><a href="#download-a-signed-plugin">Download a signed plugin</a><a href="#new-glinet-or-openwrt-installation">New GL.iNet or OpenWrt installation</a><a href="#existing-installation-or-opnsense">Existing installation or OPNsense</a><a href="#licences-and-source">Licences and source</a></details></nav><article><h1 id="optional-inspection-engines">Optional inspection engines</h1>
+<p>Wirehound works without either engine. The plugins run locally, start disabled, and never install a separate update service.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Plugin</th>
+<th>What it adds</th>
+<th>Limits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>nDPI</td>
+<td>Identifies more apps and protocols by sampling traffic.</td>
+<td>Samples can miss short connections. Encrypted message contents stay hidden.</td>
+</tr>
+<tr>
+<td>Suricata</td>
+<td>Raises alerts when traffic matches a rule.</td>
+<td>Uses more memory and CPU. Starter rules have limited coverage. It does not block traffic.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="download-a-signed-plugin">Download a signed plugin</h2>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>System</th>
+<th>App identification</th>
+<th>Rule alerts</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OPNsense and FreeBSD amd64</td>
+<td><a href="https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-ndpi-freebsd-amd64.whp">nDPI</a></td>
+<td><a href="https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-suricata-freebsd-amd64.whp">Suricata</a></td>
+</tr>
+<tr>
+<td>GL.iNet and OpenWrt ARM64</td>
+<td><a href="https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-ndpi-openwrt-arm64.whp">nDPI</a></td>
+<td><a href="https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-suricata-openwrt-arm64.whp">Suricata</a></td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="https://github.com/Schecken/Wirehound/releases/latest">Verify your download</a> · <a href="https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-engine-notices.tar.gz">Engine notices</a> · <a href="https://github.com/Schecken/Wirehound/releases/latest/download/wirehound-engine-source.tar">Matching source and build recipes</a></p>
+<p>On the test Slate AX, nDPI started. Suricata detected the test packet in isolation, but Wirehound declined to start it with low memory. If Setup reports insufficient RAM, leave Suricata off.</p>
+<h2 id="new-glinet-or-openwrt-installation">New GL.iNet or OpenWrt installation</h2>
+<p>On a compatible ARM64 opkg router, put the signed <strong>openwrt-arm64.whp</strong> files beside Wirehound Setup on your computer. Keep the original filenames. Choose <strong>Check router</strong>, select either or both plugins, then <strong>Review selection → Back up and install</strong>. Missing or invalid files cannot be selected.</p>
+<p><a href="files/docs/showcase/setup-plugins.png" title="Open full-size screenshot"><img alt="Both optional plugins selected before reviewing the storage and memory checks" loading="lazy" src="files/docs/showcase/setup-plugins.png"/></a></p>
+<p>The wizard checks storage and temporary space. It reserves 32 MiB extra available RAM for nDPI and 192 MiB for Suricata, on top of the 80 MiB base. Suricata needs 224 MiB available when you enable it. Allow 272 MiB free for Suricata alone or 304 MiB with nDPI. Peak use varies. After a RAM reset, the wizard's saved packages return disabled. Uninstall removes unchanged wizard-owned copies.</p>
+<h2 id="existing-installation-or-opnsense">Existing installation or OPNsense</h2>
+<p>Use a Wirehound build that supports signed imports. Open <strong>Settings → Plugins</strong>, choose the engine, select <strong>Choose .whp</strong>, and confirm installation. Use <strong>freebsd-amd64</strong> files on OPNsense or FreeBSD amd64, and <strong>openwrt-arm64</strong> files on supported ARM64 routers. The router wizard does not install OPNsense.</p>
+<p>Start with <strong>Enable</strong> on nDPI. Check device and routing performance before enabling Suricata. Avoid running a second IDS. Choose <strong>Disable</strong> to stop an engine, then <strong>Remove</strong> to delete its installation. Rules and earlier findings remain.</p>
+<p>Only use files offered with the matching release. If no signed plugin is available, leave it off. Wirehound checks the release signature and exact build digest. A renamed file or an older unsigned upload cannot substitute for a signed package.</p>
+<h2 id="licences-and-source">Licences and source</h2>
+<p><a href="files/LICENSE.txt">Wirehound's MIT licence</a> covers Wirehound contributions. nDPI, Suricata, their libraries, and their rules retain their own licences. Obtain the matching notices and source archive alongside the plugins. See the <a href="packaging-heavy-README.html">engine build guide</a> for verification and rebuilding.</p><footer><a href="index.html">All guides</a><a href="#">Back to top ↑</a></footer></article></main></html>

@@ -14,7 +14,7 @@ See the [automated installer](INSTALL.md) for the verified download, supported t
 
 ## Prepare a snapshot
 
-**Build both formats from the same checkout.** The [stock builds](../README.md) and feed builder read `PKG_VERSION` and `PKG_RELEASE` from `packaging/openwrt/sdk/Makefile`. Revision 14 produces IPK `1.0.0-14` and APK `1.0.0-r14`. Rebuild both core and LuCI for each target after a revision change. Never rename old packages. GL.iNet has its own release number and feed.
+**Build both formats from the same checkout.** The [stock builds](../README.md) and feed builder read `PKG_VERSION` and `PKG_RELEASE` from `packaging/openwrt/sdk/Makefile`. Revision 15 produces IPK `1.0.0-15` and APK `1.0.0-r15`. Rebuild both core and LuCI for each target after a revision change. Never rename old packages. GL.iNet has its own release number and feed.
 
 Keep lab keys under `~/.local/share/wirehound-lab-signing` outside the checkout (directory 0700, private files 0600). Use a dedicated usign pair (`opkg.key`, `opkg.pub`) and one P-256 pair per APK architecture (`ARCH.key`, `ARCH/lab.pem`). Preserve keys across upgrades. Never use production or temporary SDK keys.
 
